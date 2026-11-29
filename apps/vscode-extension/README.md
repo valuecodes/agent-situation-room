@@ -73,19 +73,28 @@ window's terminal so it installs on the remote host, next to `claude` and
 
 ## Settings
 
-| Setting                                  | Default  | Notes                                                                                               |
-| ---------------------------------------- | -------- | --------------------------------------------------------------------------------------------------- |
-| `agentSituationRoom.claudePath`          | `claude` | User (machine) setting only. Workspace values are ignored, so a repository cannot choose what runs. |
-| `agentSituationRoom.pollIntervalSeconds` | `15`     | Refresh interval while visible (2–300).                                                             |
-| `agentSituationRoom.pollWhenHidden`      | `false`  | Refresh every 30 s while hidden so the badge stays current.                                         |
-| `agentSituationRoom.historyDays`         | `7`      | How long ended conversations stay listed.                                                           |
-| `agentSituationRoom.history.enabled`     | `false`  | Also list recent conversations from transcript files (see below). User (machine) setting only.      |
+| Setting                                  | Default  | Notes                                                                                                                  |
+| ---------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `agentSituationRoom.claudePath`          | `claude` | User (machine) setting only. Workspace values are ignored, so a repository cannot choose what runs.                    |
+| `agentSituationRoom.pollIntervalSeconds` | `15`     | Refresh interval while visible (2–300).                                                                                |
+| `agentSituationRoom.pollWhenHidden`      | `false`  | Refresh every 30 s while hidden so the badge stays current.                                                            |
+| `agentSituationRoom.historyDays`         | `7`      | How long ended conversations stay listed.                                                                              |
+| `agentSituationRoom.history.enabled`     | `false`  | Show conversation titles and list recent conversations from transcript files (see below). User (machine) setting only. |
+
+**Conversation titles.** `claude agents` only reports a default name such as
+`my-app-3f` (folder name plus a short suffix). The titles you see on Claude
+Code's tabs live inside each conversation's transcript. With
+`history.enabled` on, the extension reads them from there and shows them
+instead of the default name. A name you set yourself (`/rename` or
+`claude -n`) is kept.
 
 With `history.enabled`, the extension also lists transcripts modified within
-`historyDays`, so conversations it never saw running show up too. For each one
-it reads at most the first and last 16 KB, with at most 1 MB of new reads per
-refresh, to find a title and project folder. It skips symbolic links and never
-reads outside `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`).
+`historyDays`, so conversations it never saw running show up too.
+
+Either way, it reads at most the first and last 16 KB of a transcript, with at
+most 1 MB of new reads per refresh, and re-reads a file only when it has
+changed. It keeps only a title and project folder, skips symbolic links and
+never reads outside `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`).
 
 ## Develop and test
 
@@ -122,11 +131,13 @@ an Extension Development Host. Manual checks:
   Claude Code URI handler resumes sessions from the folder open in VS Code and
   starts a fresh conversation for anything else, so other folders get **Open
   Project** (a new window) instead. A session without a transcript yet (no
-  message sent) cannot be opened either. The URI goes to the focused VS Code
-  window.
-- **Transcript content is internal to Claude Code.** History titles and folders
-  are best effort and can disappear after a Claude Code update; the session ID
-  is shown instead.
+  message sent) cannot be opened either, and says so. The URI goes to the
+  focused VS Code window.
+- **Transcript content is internal to Claude Code.** Titles and history
+  folders are best effort and can disappear after a Claude Code update; the
+  default name or session ID is shown instead. Default names are recognised by
+  their `folder-xx` shape, so a name you chose that looks exactly like that is
+  replaced too.
 - **Polling, not push.** Statuses lag by up to the refresh interval, and each
   refresh runs the `claude` CLI (about a second).
 - **`CLAUDE_CONFIG_DIR`** is read from the VS Code extension host's

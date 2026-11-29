@@ -85,11 +85,10 @@ const renderActions = (row: SessionRow) => {
     const node = button("Open Project", "openFolder", row);
     node.title = row.openReason ?? "";
     actions.append(node);
-  } else {
-    const node = button("Open Chat", "open", row);
-    node.disabled = true;
-    node.title = row.openReason ?? "";
-    actions.append(node);
+  } else if (row.openReason !== undefined) {
+    // Nothing to open (e.g. no message sent yet): say why instead of
+    // showing a button that does nothing.
+    actions.append(el("span", "note", row.openReason));
   }
   if (row.manuallyCompleted) {
     actions.append(button("Reopen", "reopen", row));

@@ -14,11 +14,15 @@ const ID_C = "33333333-3333-4333-8333-333333333333";
 
 const fakeReader = (
   files: Record<string, number>,
-  history: TranscriptFile[] = []
+  history: TranscriptFile[] = [],
+  titles: { customTitle?: string; generatedTitle?: string } = {
+    generatedTitle: "From history",
+  }
 ) => {
-  const meta = vi.fn<TranscriptReader["meta"]>(() =>
-    Promise.resolve({ title: "From history", cwd: "/work/old" })
-  );
+  const meta = vi.fn<TranscriptReader["meta"]>((_file, budget) => {
+    budget.reads -= 1;
+    return Promise.resolve({ ...titles, cwd: "/work/old" });
+  });
   const reader: TranscriptReader = {
     find: (sessionId) => {
       const mtimeMs = files[sessionId];
@@ -153,17 +157,76 @@ describe("collectClaudeSessions", () => {
 
   it("never reads transcript content while history is off", async () => {
     const history = [{ sessionId: ID_C, path: "/t/c.jsonl", mtimeMs: 5 }];
-    const { reader, meta } = fakeReader({}, history);
+    const { reader, meta } = fakeReader({ [ID_A]: 9000 }, history);
     const snapshot = await collectClaudeSessions(
       {
-        runCli: cli({ ok: true, entries: [] }),
+        runCli: cli({
+          ok: true,
+          entries: [
+            { cwd: "/work/my_app", sessionId: ID_A, name: "my-app-3f" },
+          ],
+        }),
         transcripts: reader,
         history: { enabled: false, sinceMs: 0 },
       },
       []
     );
     expect(meta).not.toHaveBeenCalled();
-    expect(snapshot.sessions).toStrictEqual([]);
+    expect(snapshot.sessions.map((s) => s.title)).toStrictEqual(["my-app-3f"]);
+  });
+
+  it("replaces default names with the transcript title when enabled", async () => {
+    const { reader, meta } = fakeReader({ [ID_A]: 1, [ID_B]: 1, [ID_C]: 1 });
+    const snapshot = await collectClaudeSessions(
+      {
+        runCli: cli({
+          ok: true,
+          entries: [
+            { cwd: "/work/my_app", sessionId: ID_A, name: "my-app-3f" },
+            { cwd: "/work/my_app", sessionId: ID_B, name: "Billing fix" },
+            { cwd: "/work/my_app", sessionId: ID_C },
+          ],
+        }),
+        transcripts: reader,
+        history: { enabled: true, sinceMs: 0 },
+      },
+      []
+    );
+    expect(snapshot.sessions.map((s) => s.title)).toStrictEqual([
+      "From history",
+      "Billing fix",
+      "From history",
+    ]);
+    // The user-chosen name is kept without reading its transcript.
+    expect(meta).toHaveBeenCalledTimes(2);
+  });
+
+  it("prefers a custom transcript title and keeps the name without one", async () => {
+    const custom = fakeReader({ [ID_A]: 1 }, [], {
+      customTitle: "Mine",
+      generatedTitle: "Generated",
+    });
+    const entries = [{ cwd: "/work/app", sessionId: ID_A, name: "app-ea" }];
+    const options = { history: { enabled: true, sinceMs: 0 } };
+    const withCustom = await collectClaudeSessions(
+      {
+        ...options,
+        runCli: cli({ ok: true, entries }),
+        transcripts: custom.reader,
+      },
+      []
+    );
+    expect(withCustom.sessions[0]?.title).toBe("Mine");
+    const none = fakeReader({ [ID_A]: 1 }, [], {});
+    const withoutTitle = await collectClaudeSessions(
+      {
+        ...options,
+        runCli: cli({ ok: true, entries }),
+        transcripts: none.reader,
+      },
+      []
+    );
+    expect(withoutTitle.sessions[0]?.title).toBe("app-ea");
   });
 
   it("adds history sessions as unknown and resumable when enabled", async () => {

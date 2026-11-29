@@ -6,11 +6,18 @@ import { join } from "node:path";
 // Claude Code documents transcripts at
 // `<config dir>/projects/<cwd with non-alphanumerics replaced by '-'>/<session-id>.jsonl`
 // (code.claude.com/docs/en/sessions). The file *contents* are documented as
-// internal and unstable, so they are read only for opt-in history, in small
-// capped chunks, and only for a title and a working directory.
+// internal and unstable, so they are read only with the opt-in (titles and
+// history), in small capped chunks, and only for a title and a working
+// directory.
 
 type TranscriptFile = { sessionId: string; path: string; mtimeMs: number };
-type TranscriptMeta = { title?: string; cwd?: string };
+type TranscriptMeta = {
+  /** A title the user set (e.g. `/rename`). */
+  customTitle?: string;
+  /** Claude Code's generated title (or an older summary). */
+  generatedTitle?: string;
+  cwd?: string;
+};
 
 type ReaderOptions = {
   configDir: string;
@@ -75,7 +82,8 @@ const TITLE_FIELDS: [type: string, field: string][] = [
   ["summary", "summary"],
 ];
 
-/** Extracts a title and cwd from complete JSONL lines, best effort. */
+/** Extracts titles and cwd from complete JSONL lines, best effort. The last
+ * occurrence of each title type wins. */
 const extractMeta = (lines: string[]): TranscriptMeta => {
   let cwd: string | undefined;
   const titles = new Map<string, string>();
@@ -94,10 +102,11 @@ const extractMeta = (lines: string[]): TranscriptMeta => {
       }
     }
   }
-  const title = TITLE_FIELDS.map(([type]) => titles.get(type)).find(
-    (value) => value !== undefined
-  );
-  return { title, cwd };
+  return {
+    customTitle: titles.get("custom-title"),
+    generatedTitle: titles.get("ai-title") ?? titles.get("summary"),
+    cwd,
+  };
 };
 
 /** Reads the first and last chunk of a transcript without following links. */

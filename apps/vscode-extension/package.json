@@ -101,7 +101,7 @@
           "type": "boolean",
           "default": false,
           "scope": "machine",
-          "markdownDescription": "Also list recent conversations found in Claude Code transcript files (`~/.claude/projects`). Reads a small part of each file to find its title and project. The transcript format is internal to Claude Code, so titles may be missing. Off by default. User (machine) setting only: values in workspace settings are ignored."
+          "markdownDescription": "Show conversation titles instead of default names like `my-app-3f`, and also list recent conversations, using Claude Code transcript files (`~/.claude/projects`). Reads a small part of each file to find its title and project. The transcript format is internal to Claude Code, so titles may be missing. Off by default. User (machine) setting only: values in workspace settings are ignored."
         }
       }
     }

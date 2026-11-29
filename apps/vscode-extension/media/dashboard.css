@@ -131,6 +131,12 @@ select:focus-visible {
   outline-offset: 1px;
 }
 
+.note {
+  align-self: center;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.85em;
+}
+
 .empty {
   padding: 12px 0;
   color: var(--vscode-descriptionForeground);

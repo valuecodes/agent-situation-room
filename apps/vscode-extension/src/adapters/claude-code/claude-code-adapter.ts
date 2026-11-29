@@ -35,7 +35,8 @@ const canOpen = (session: AgentSession): OpenCheck => {
   if (!session.resumable) {
     return {
       kind: "none",
-      reason: "No transcript found: opening would start a new conversation.",
+      // Opening it would start a fresh conversation instead.
+      reason: "No messages yet, nothing to open.",
     };
   }
   const { projectPath } = session;

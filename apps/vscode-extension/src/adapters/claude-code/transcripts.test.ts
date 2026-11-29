@@ -59,16 +59,28 @@ describe("transcripts", () => {
   });
 
   describe("extractMeta", () => {
-    it("prefers a custom title over the AI title and summary", () => {
+    it("separates a custom title from the generated one", () => {
       const lines = transcript(
         { type: "user", cwd: "/work/app" },
         { type: "summary", summary: "Summary" },
+        { type: "ai-title", aiTitle: "Old AI title" },
         { type: "ai-title", aiTitle: "AI title" },
         { type: "custom-title", customTitle: "Mine" }
       ).split("\n");
       expect(extractMeta(lines)).toStrictEqual({
-        title: "Mine",
+        customTitle: "Mine",
+        generatedTitle: "AI title",
         cwd: "/work/app",
+      });
+    });
+
+    it("falls back to a summary as the generated title", () => {
+      expect(
+        extractMeta(transcript({ type: "summary", summary: "S" }).split("\n"))
+      ).toStrictEqual({
+        customTitle: undefined,
+        generatedTitle: "S",
+        cwd: undefined,
       });
     });
 
@@ -80,7 +92,11 @@ describe("transcripts", () => {
           '"text"',
           '{"type":"ai-title","aiTitle":"Ok"}',
         ])
-      ).toStrictEqual({ title: "Ok", cwd: undefined });
+      ).toStrictEqual({
+        customTitle: undefined,
+        generatedTitle: "Ok",
+        cwd: undefined,
+      });
     });
   });
 
@@ -101,7 +117,8 @@ describe("transcripts", () => {
         })
       );
       expect(await readTranscriptMeta(path)).toStrictEqual({
-        title: "Late title",
+        customTitle: undefined,
+        generatedTitle: "Late title",
         cwd: "/work/app",
       });
     });
@@ -189,7 +206,7 @@ describe("transcripts", () => {
       expect(second).toBeDefined();
       const budget = { reads: 1 };
       const firstMeta = await reader.meta(first ?? never(), budget);
-      expect(firstMeta.title).toMatch(/^[AB]$/);
+      expect(firstMeta.generatedTitle).toMatch(/^[AB]$/);
       expect(budget.reads).toBe(0);
       // Cached: no budget needed. Uncached with no budget left: nothing read.
       expect(await reader.meta(first ?? never(), budget)).toStrictEqual(
