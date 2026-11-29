@@ -22,7 +22,8 @@ for others later.
 | Unknown                 | No reliable status: the process is not running, live status is unavailable, or a reason is unrecognised. |
 
 Sessions that need you are sorted first, and the activity bar icon shows a
-badge with their count. Filter by project or status at the top of the view.
+badge with their count (kept current while the view is hidden only with
+`pollWhenHidden`). Filter by project or status at the top of the view.
 
 **Complete** marks a conversation as done; **Reopen** clears the mark. A
 completed conversation reopens by itself when it is running and shows new
@@ -35,9 +36,10 @@ Only documented Claude Code interfaces are used:
 - **Live status:** `claude agents --json --all` (Agent View, see
   [code.claude.com/docs/en/agent-view](https://code.claude.com/docs/en/agent-view)).
   It lists running sessions, including those in the VS Code extension, with
-  `status` (`busy` / `waiting` / `idle`) and `waitingFor`. It runs every 5
-  seconds while the dashboard is visible and every 30 seconds while it is
-  hidden.
+  `status` (`busy` / `waiting` / `idle`) and `waitingFor`. It runs every 15
+  seconds while the dashboard is visible and immediately when it is shown
+  again. While it is hidden it does not run, unless `pollWhenHidden` is on
+  (then every 30 seconds).
 - **Open Chat:** the Claude Code extension's URI handler
   `vscode://anthropic.claude-code/open?session=<id>`
   ([docs](https://code.claude.com/docs/en/vs-code)). It focuses the tab if the
@@ -74,8 +76,8 @@ window's terminal so it installs on the remote host, next to `claude` and
 | Setting                                  | Default  | Notes                                                                                               |
 | ---------------------------------------- | -------- | --------------------------------------------------------------------------------------------------- |
 | `agentSituationRoom.claudePath`          | `claude` | User (machine) setting only. Workspace values are ignored, so a repository cannot choose what runs. |
-| `agentSituationRoom.pollIntervalSeconds` | `5`      | Refresh interval while visible (2–300).                                                             |
-| `agentSituationRoom.pollWhenHidden`      | `true`   | Refresh every 30 s while hidden so the badge stays current.                                         |
+| `agentSituationRoom.pollIntervalSeconds` | `15`     | Refresh interval while visible (2–300).                                                             |
+| `agentSituationRoom.pollWhenHidden`      | `false`  | Refresh every 30 s while hidden so the badge stays current.                                         |
 | `agentSituationRoom.historyDays`         | `7`      | How long ended conversations stay listed.                                                           |
 | `agentSituationRoom.history.enabled`     | `false`  | Also list recent conversations from transcript files (see below). User (machine) setting only.      |
 

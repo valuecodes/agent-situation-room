@@ -80,15 +80,15 @@
         },
         "agentSituationRoom.pollIntervalSeconds": {
           "type": "number",
-          "default": 5,
+          "default": 15,
           "minimum": 2,
           "maximum": 300,
           "description": "How often to refresh statuses while the dashboard is visible."
         },
         "agentSituationRoom.pollWhenHidden": {
           "type": "boolean",
-          "default": true,
-          "description": "Keep refreshing every 30 seconds while the dashboard is hidden, so the attention badge stays current."
+          "default": false,
+          "description": "Keep refreshing every 30 seconds while the dashboard is hidden, so the attention badge stays current. Off by default to keep CLI calls to a minimum; the dashboard refreshes as soon as it is shown again."
         },
         "agentSituationRoom.historyDays": {
           "type": "number",

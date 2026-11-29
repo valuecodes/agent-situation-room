@@ -21,8 +21,8 @@ const readSettings = () => {
   return {
     historyEnabled: historyEnabled === true,
     historyDays: clamp(config.get<number>("historyDays", 7), 1, 90),
-    pollSeconds: clamp(config.get<number>("pollIntervalSeconds", 5), 2, 300),
-    pollWhenHidden: config.get<boolean>("pollWhenHidden", true),
+    pollSeconds: clamp(config.get<number>("pollIntervalSeconds", 15), 2, 300),
+    pollWhenHidden: config.get<boolean>("pollWhenHidden", false),
   };
 };
 

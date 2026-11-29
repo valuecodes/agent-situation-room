@@ -26,8 +26,9 @@ const activate = (context: vscode.ExtensionContext) => {
     },
   });
 
-  // Polls only once the view exists: fast while visible, slowly while hidden
-  // (to keep the badge current) unless that is turned off.
+  // Polls only once the view exists: on the interval while visible, and while
+  // hidden only if `pollWhenHidden` is on (to keep the badge current). Showing
+  // the view again refreshes immediately.
   const pollDelay = () => {
     if (!dashboard.exists()) {
       return undefined;
