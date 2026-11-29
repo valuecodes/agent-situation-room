@@ -12,7 +12,8 @@ import type {
 type CollectOptions = {
   runCli: () => Promise<CliResult>;
   transcripts: TranscriptReader;
-  /** Opt-in transcript history: list transcripts modified since `sinceMs`. */
+  /** Transcript titles and history (`history.enabled`): when on, read
+   * titles and list transcripts modified since `sinceMs`. */
   history: { enabled: boolean; sinceMs: number };
 };
 
@@ -133,7 +134,7 @@ const addHistory = async (
 /**
  * A session can be resumed only when its transcript exists: otherwise the
  * Claude Code URI handler would start a fresh conversation instead. With
- * the transcript opt-in (`readTitles`), a placeholder title is replaced by
+ * `titles.read` (`history.enabled`), a placeholder title is replaced by
  * the conversation's own title from the transcript.
  */
 const withTranscript = async (
@@ -161,7 +162,7 @@ const withTranscript = async (
   };
 };
 
-/** Merges live CLI entries, remembered sessions and opt-in history. */
+/** Merges live CLI entries, remembered sessions and transcript history. */
 const collectClaudeSessions = async (
   options: CollectOptions,
   remembered: RememberedSession[]

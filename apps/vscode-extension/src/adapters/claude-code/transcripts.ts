@@ -6,9 +6,9 @@ import { join } from "node:path";
 // Claude Code documents transcripts at
 // `<config dir>/projects/<cwd with non-alphanumerics replaced by '-'>/<session-id>.jsonl`
 // (code.claude.com/docs/en/sessions). The file *contents* are documented as
-// internal and unstable, so they are read only with the opt-in (titles and
-// history), in small capped chunks, and only for a title and a working
-// directory.
+// internal and unstable, so they are read only while `history.enabled` is on
+// (titles and history), in small capped chunks, and only for a title and a
+// working directory.
 
 type TranscriptFile = { sessionId: string; path: string; mtimeMs: number };
 type TranscriptMeta = {
@@ -252,7 +252,7 @@ const createTranscriptReader = (options: ReaderOptions) => {
   };
 
   /**
-   * Best-effort title and cwd (opt-in history only). Never throws. Uncached
+   * Best-effort title and cwd (`history.enabled` only). Never throws. Uncached
    * files cost one unit of `budget` (two chunks of 16 KB); once it is spent,
    * the rest wait for a later poll.
    */

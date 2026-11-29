@@ -17,9 +17,10 @@ const clamp = (value: number, min: number, max: number) =>
 
 const readSettings = () => {
   const config = vscode.workspace.getConfiguration(SECTION);
-  const historyEnabled = userValue<unknown>("history.enabled", false);
+  // On by default; only an explicit user-level `false` turns it off.
+  const historyEnabled = userValue<unknown>("history.enabled", true);
   return {
-    historyEnabled: historyEnabled === true,
+    historyEnabled: historyEnabled !== false,
     historyDays: clamp(config.get<number>("historyDays", 7), 1, 90),
     pollSeconds: clamp(config.get<number>("pollIntervalSeconds", 15), 2, 300),
     pollWhenHidden: config.get<boolean>("pollWhenHidden", false),

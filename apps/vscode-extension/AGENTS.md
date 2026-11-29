@@ -56,8 +56,9 @@ Debug with the root **Run Agent Situation Room** launch configuration (F5).
 1. **Compliance boundaries** - no Anthropic API, Agent SDK, credentials,
    hooks or settings changes, and nothing that answers a permission or
    question. Only documented Claude Code interfaces: `claude agents --json`,
-   the `vscode://anthropic.claude-code/open` URI and transcript paths (`stat`
-   only, unless the user opts into history).
+   the `vscode://anthropic.claude-code/open` URI and transcript paths. Content
+   is read only for titles and history (`history.enabled`, on by default),
+   capped, and `stat` only when that is off.
 2. **`claudePath` and `history.enabled` are machine-scoped** and read through
    `userValue()` in `src/settings.ts` (global values only). Never read them
    with `get()`: that would honour workspace settings from a cloned repository.

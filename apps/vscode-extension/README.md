@@ -45,11 +45,13 @@ Only documented Claude Code interfaces are used:
   ([docs](https://code.claude.com/docs/en/vs-code)). It focuses the tab if the
   conversation is open, otherwise resumes it.
 - **Last activity:** the modification time of the session's transcript at its
-  documented path, `~/.claude/projects/<project>/<session-id>.jsonl`. Only
-  `stat` is used; the file is not read.
+  documented path, `~/.claude/projects/<project>/<session-id>.jsonl`.
+- **Titles and history:** a small, capped part of those transcripts (see
+  [Settings](#settings)). Turn `history.enabled` off to never read transcript
+  content.
 
 The extension stores only two things, in VS Code's extension state on this
-machine: your completion marks, and the ID, name, folder and last-seen time of
+machine: your completion marks, and the ID, title, folder and last-seen time of
 sessions it has seen running (kept for `historyDays`). There are no network
 connections, no telemetry and no hooks, and it never reads Claude Code
 settings or credentials, or changes them.
@@ -79,22 +81,29 @@ window's terminal so it installs on the remote host, next to `claude` and
 | `agentSituationRoom.pollIntervalSeconds` | `15`     | Refresh interval while visible (2–300).                                                                                |
 | `agentSituationRoom.pollWhenHidden`      | `false`  | Refresh every 30 s while hidden so the badge stays current.                                                            |
 | `agentSituationRoom.historyDays`         | `7`      | How long ended conversations stay listed.                                                                              |
-| `agentSituationRoom.history.enabled`     | `false`  | Show conversation titles and list recent conversations from transcript files (see below). User (machine) setting only. |
+| `agentSituationRoom.history.enabled`     | `true`   | Show conversation titles and list recent conversations from transcript files (see below). User (machine) setting only. |
 
 **Conversation titles.** `claude agents` only reports a default name such as
 `my-app-3f` (folder name plus a short suffix). The titles you see on Claude
 Code's tabs live inside each conversation's transcript. With
-`history.enabled` on, the extension reads them from there and shows them
-instead of the default name. A name you set yourself (`/rename` or
+`history.enabled` on (the default), the extension reads them from there and
+shows them instead of the default name. A name you set yourself (`/rename` or
 `claude -n`) is kept.
 
-With `history.enabled`, the extension also lists transcripts modified within
-`historyDays`, so conversations it never saw running show up too.
+`history.enabled` also lists transcripts modified within `historyDays`, so
+conversations it never saw running show up too (as **Unknown**).
 
-Either way, it reads at most the first and last 16 KB of a transcript, with at
+For both, it reads at most the first and last 16 KB of a transcript, with at
 most 1 MB of new reads per refresh, and re-reads a file only when it has
 changed. It keeps only a title and project folder, skips symbolic links and
 never reads outside `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`).
+With `history.enabled` off, transcripts are only `stat`ed, never read, and
+you see the default names.
+
+In a Remote (WSL or SSH) window, change this setting and `claudePath` on the
+**Remote** tab of the Settings editor (or **Preferences: Open Remote Settings
+(JSON)**): VS Code does not apply local User values for machine settings to a
+remote window.
 
 ## Develop and test
 
@@ -122,8 +131,8 @@ an Extension Development Host. Manual checks:
 
 - **Status needs a running process.** `claude agents` reports status only for
   live sessions. Ended conversations show **Unknown** (or **Completed** if you
-  marked them), and appear only if the extension saw them running or
-  `history.enabled` is on.
+  marked them), and appear only if the extension saw them running or within
+  `historyDays` while `history.enabled` is on.
 - **Question vs. permission** comes from the `waitingFor` text. Values other
   than permission or input/question show as **Unknown** with the raw reason in
   the tooltip.
