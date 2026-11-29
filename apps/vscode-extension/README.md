@@ -12,6 +12,27 @@ for others later.
 
 ## What it shows
 
+At the top, four recap tiles count conversations that **need attention**, are
+**running**, are **snoozed** or are **completed**. Click a tile to show only
+those; click it again to show everything. Next to it, filter by project.
+
+Conversations are grouped into sections, top to bottom:
+
+| Section     | What is in it                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------- |
+| **Pinned**  | Conversations you pinned, whatever their state.                                                   |
+| **Active**  | Your inbox: waiting for approval, waiting for an answer, or finished and ready for review.        |
+| **Working** | Agents working right now.                                                                         |
+| **Snoozed** | Conversations you postponed. They come back when the snooze ends, or as soon as they ask for you. |
+| **Settled** | Finished work: completed, or no longer running. Collapsed by default.                             |
+
+Within a section, the most recent activity comes first, so when an agent
+finishes or asks for something it moves from **Working** to the top of
+**Active**. The activity bar badge counts **Active** (kept current while the
+view is hidden only with `pollWhenHidden`).
+
+Each conversation has a status:
+
 | Status                  | Meaning                                                                                                  |
 | ----------------------- | -------------------------------------------------------------------------------------------------------- |
 | Permission required     | The session is waiting on a permission prompt.                                                           |
@@ -21,13 +42,17 @@ for others later.
 | Completed               | You marked it completed, or a background session finished.                                               |
 | Unknown                 | No reliable status: the process is not running, live status is unavailable, or a reason is unrecognised. |
 
-Sessions that need you are sorted first, and the activity bar icon shows a
-badge with their count (kept current while the view is hidden only with
-`pollWhenHidden`). Filter by project or status at the top of the view.
+Actions on each conversation:
 
-**Complete** marks a conversation as done; **Reopen** clears the mark. A
-completed conversation reopens by itself when it is running and shows new
-activity after you marked it.
+- **Complete** settles it; **Reopen** brings it back. A completed conversation
+  reopens by itself when it is running and shows new activity after you
+  marked it.
+- **Snooze** hides it until a time you pick (1 hour, 4 hours, tomorrow or next
+  week at 09:00); **Wake** ends the snooze early.
+- **Pin** keeps it at the top; **Unpin** returns it to its section.
+
+There is no "Scheduled" count: Claude Code's scheduled tasks are not available
+through any documented local interface.
 
 ## How it works
 

@@ -1,7 +1,10 @@
 import type { AgentSession, SessionStatus } from "~/core/types";
 
-/** Session key -> Unix ms when the user marked it completed. */
-type CompletionFlags = Record<string, number>;
+/**
+ * Session key -> Unix ms when the user set a mark on it. Used for manual
+ * completion and for pins.
+ */
+type Marks = Record<string, number>;
 
 const ACTIVE_STATUSES = new Set<SessionStatus>([
   "in-progress",
@@ -9,26 +12,34 @@ const ACTIVE_STATUSES = new Set<SessionStatus>([
   "permission",
 ]);
 
-const markCompleted = (
-  flags: CompletionFlags,
-  key: string,
-  now: number
-): CompletionFlags => ({ ...flags, [key]: now });
+const setMark = (marks: Marks, key: string, now: number): Marks => ({
+  ...marks,
+  [key]: now,
+});
 
-const reopen = (flags: CompletionFlags, key: string): CompletionFlags =>
-  Object.fromEntries(Object.entries(flags).filter(([k]) => k !== key));
+const clearMark = (marks: Marks, key: string): Marks =>
+  Object.fromEntries(Object.entries(marks).filter(([k]) => k !== key));
 
 /**
- * Applies the manual flags. A flagged session that is live, active again and
- * shows activity after it was marked is reopened automatically. Without a
- * known activity time it stays completed rather than guessing.
+ * Whether a session is live, active again and shows activity after `since`.
+ * Without a known activity time this is false rather than a guess.
+ */
+const hasNewWork = (session: AgentSession, since: number): boolean =>
+  session.live &&
+  ACTIVE_STATUSES.has(session.status) &&
+  session.lastActivity !== undefined &&
+  session.lastActivity > since;
+
+/**
+ * Applies the manual completion flags. A flagged session with new work after
+ * it was marked is reopened automatically.
  */
 const applyCompletionFlags = (
   sessions: AgentSession[],
-  flags: CompletionFlags
+  flags: Marks
 ): {
   sessions: AgentSession[];
-  flags: CompletionFlags;
+  flags: Marks;
   manual: Set<string>;
 } => {
   let next = flags;
@@ -38,13 +49,8 @@ const applyCompletionFlags = (
     if (completedAt === undefined) {
       return session;
     }
-    const resumedWork =
-      session.live &&
-      ACTIVE_STATUSES.has(session.status) &&
-      session.lastActivity !== undefined &&
-      session.lastActivity > completedAt;
-    if (resumedWork) {
-      next = reopen(next, session.key);
+    if (hasNewWork(session, completedAt)) {
+      next = clearMark(next, session.key);
       return session;
     }
     manual.add(session.key);
@@ -53,17 +59,17 @@ const applyCompletionFlags = (
   return { sessions: result, flags: next, manual };
 };
 
-/** Drops flags older than `cutoff` whose session is no longer listed. */
-const pruneCompletionFlags = (
-  flags: CompletionFlags,
+/** Drops marks older than `cutoff` whose session is no longer listed. */
+const pruneMarks = (
+  marks: Marks,
   listedKeys: ReadonlySet<string>,
   cutoff: number
-): CompletionFlags =>
+): Marks =>
   Object.fromEntries(
-    Object.entries(flags).filter(
+    Object.entries(marks).filter(
       ([key, at]) => listedKeys.has(key) || at >= cutoff
     )
   );
 
-export type { CompletionFlags };
-export { applyCompletionFlags, markCompleted, pruneCompletionFlags, reopen };
+export type { Marks };
+export { applyCompletionFlags, clearMark, hasNewWork, pruneMarks, setMark };

@@ -4,9 +4,11 @@ import type { SessionRow } from "~/view/messages";
 import {
   filterRows,
   formatRelative,
+  formatUntil,
+  groupRows,
   projectName,
   projectOptions,
-  readFilters,
+  readViewState,
 } from "~/webview/format";
 
 const row = (fields: Partial<SessionRow>): SessionRow => ({
@@ -17,8 +19,14 @@ const row = (fields: Partial<SessionRow>): SessionRow => ({
   live: true,
   manuallyCompleted: false,
   open: "chat",
+  bucket: "attention",
+  section: "active",
   ...fields,
 });
+
+// Times follow the viewer's locale (12 or 24 hour), so compare with it.
+const time = (date: Date) =>
+  date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 describe("format helpers", () => {
   it("formats relative times", () => {
@@ -28,6 +36,16 @@ describe("format helpers", () => {
     expect(formatRelative(now - 5 * 60_000, now)).toBe("5m ago");
     expect(formatRelative(now - 3 * 3_600_000, now)).toBe("3h ago");
     expect(formatRelative(now - 2 * 86_400_000, now)).toBe("2d ago");
+  });
+
+  it("formats a snooze end today and on another day", () => {
+    const now = new Date(2026, 10, 29, 10, 0).getTime();
+    const today = new Date(2026, 10, 29, 14, 0);
+    const tomorrow = new Date(2026, 10, 30, 9, 0);
+    expect(formatUntil(today.getTime(), now)).toBe(`until ${time(today)}`);
+    expect(formatUntil(tomorrow.getTime(), now)).toBe(
+      `until ${tomorrow.toLocaleDateString([], { weekday: "short" })} ${time(tomorrow)}`
+    );
   });
 
   it("names projects by their last path segment", () => {
@@ -51,33 +69,61 @@ describe("format helpers", () => {
     ]);
   });
 
-  it("filters by project and status", () => {
+  it("filters by project and recap bucket", () => {
     const rows = [
-      row({ key: "a", projectPath: "/w/a", status: "permission" }),
-      row({ key: "b", projectPath: "/w/b", status: "question" }),
-      row({ key: "c", projectPath: "/w/a", status: "idle" }),
-      row({ key: "d", status: "unknown" }),
+      row({ key: "a", projectPath: "/w/a", bucket: "attention" }),
+      row({ key: "b", projectPath: "/w/b", bucket: "running" }),
+      row({ key: "c", projectPath: "/w/a", bucket: "completed" }),
+      row({ key: "d", bucket: "attention" }),
     ];
-    const keys = (project: string, status: string) =>
-      filterRows(rows, { project, status }).map((r) => r.key);
+    const keys = (project: string, bucket: string) =>
+      filterRows(rows, { project, bucket }).map((r) => r.key);
     expect(keys("all", "all")).toStrictEqual(["a", "b", "c", "d"]);
     expect(keys("/w/a", "all")).toStrictEqual(["a", "c"]);
-    expect(keys("all", "attention")).toStrictEqual(["a", "b"]);
-    expect(keys("none", "unknown")).toStrictEqual(["d"]);
+    expect(keys("all", "attention")).toStrictEqual(["a", "d"]);
+    expect(keys("none", "attention")).toStrictEqual(["d"]);
   });
 
-  it("restores saved filters and rejects invalid ones", () => {
-    expect(readFilters(undefined)).toStrictEqual({
-      project: "all",
-      status: "all",
+  it("groups rows into sections in order, skipping empty ones", () => {
+    const groups = groupRows([
+      row({ key: "settled", section: "settled" }),
+      row({ key: "active-new", section: "active" }),
+      row({ key: "pin-late", section: "pinned", pinnedAt: 20 }),
+      row({ key: "active-old", section: "active" }),
+      row({ key: "pin-early", section: "pinned", pinnedAt: 10 }),
+      row({ key: "snooze-late", section: "snoozed", snoozedUntil: 900 }),
+      row({ key: "snooze-soon", section: "snoozed", snoozedUntil: 100 }),
+    ]);
+    expect(
+      groups.map((g) => [g.section, g.rows.map((r) => r.key)])
+    ).toStrictEqual([
+      ["pinned", ["pin-early", "pin-late"]],
+      ["active", ["active-new", "active-old"]],
+      ["snoozed", ["snooze-soon", "snooze-late"]],
+      ["settled", ["settled"]],
+    ]);
+  });
+
+  it("restores saved view state and rejects invalid values", () => {
+    expect(readViewState(undefined)).toStrictEqual({
+      filters: { project: "all", bucket: "all" },
+      collapsed: ["settled"],
     });
-    expect(readFilters({ project: "/w/a", status: "question" })).toStrictEqual({
-      project: "/w/a",
-      status: "question",
+    expect(
+      readViewState({
+        project: "/w/a",
+        bucket: "running",
+        collapsed: ["active", "bogus"],
+      })
+    ).toStrictEqual({
+      filters: { project: "/w/a", bucket: "running" },
+      collapsed: ["active"],
     });
-    expect(readFilters({ project: 4, status: "bogus" })).toStrictEqual({
-      project: "all",
-      status: "all",
+    expect(
+      readViewState({ project: 4, bucket: "bogus", collapsed: "x" })
+    ).toStrictEqual({
+      filters: { project: "all", bucket: "all" },
+      collapsed: ["settled"],
     });
   });
 });

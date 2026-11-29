@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyCompletionFlags,
-  markCompleted,
-  pruneCompletionFlags,
-  reopen,
+  clearMark,
+  pruneMarks,
+  setMark,
 } from "~/core/completion-flags";
 import type { AgentSession } from "~/core/types";
 
@@ -19,10 +19,10 @@ const session = (fields: Partial<AgentSession>): AgentSession => ({
 });
 
 describe("completion flags", () => {
-  it("marks and reopens", () => {
-    const flags = markCompleted({}, "k", 100);
+  it("sets and clears marks", () => {
+    const flags = setMark({}, "k", 100);
     expect(flags).toStrictEqual({ k: 100 });
-    expect(reopen(flags, "k")).toStrictEqual({});
+    expect(clearMark(flags, "k")).toStrictEqual({});
   });
 
   it("shows a flagged session as completed", () => {
@@ -66,11 +66,7 @@ describe("completion flags", () => {
 
   it("prunes old flags of sessions that are no longer listed", () => {
     expect(
-      pruneCompletionFlags(
-        { listed: 1, old: 1, fresh: 500 },
-        new Set(["listed"]),
-        100
-      )
+      pruneMarks({ listed: 1, old: 1, fresh: 500 }, new Set(["listed"]), 100)
     ).toStrictEqual({ listed: 1, fresh: 500 });
   });
 });

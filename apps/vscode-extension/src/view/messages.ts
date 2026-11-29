@@ -1,3 +1,4 @@
+import type { Bucket, Recap, Section } from "~/core/sections";
 import type { SessionStatus } from "~/core/types";
 
 // Messages between the extension host and the dashboard webview. The webview
@@ -18,17 +19,32 @@ type SessionRow = {
   manuallyCompleted: boolean;
   open: OpenAction;
   openReason?: string;
+  bucket: Bucket;
+  section: Section;
+  /** When it was pinned (pinned rows only). */
+  pinnedAt?: number;
+  /** Until when it is snoozed (snoozed rows only). */
+  snoozedUntil?: number;
 };
 
 type DashboardState = {
   rows: SessionRow[];
+  recap: Recap;
   errors: string[];
   updatedAt: number;
 };
 
 type HostMessage = { type: "state"; state: DashboardState };
 
-type KeyedAction = "open" | "openFolder" | "markCompleted" | "reopen";
+type KeyedAction =
+  | "open"
+  | "openFolder"
+  | "markCompleted"
+  | "reopen"
+  | "pin"
+  | "unpin"
+  | "snooze"
+  | "unsnooze";
 
 type WebviewMessage =
   | { type: KeyedAction; key: string }
@@ -40,6 +56,10 @@ const KEYED_ACTIONS = new Set<string>([
   "openFolder",
   "markCompleted",
   "reopen",
+  "pin",
+  "unpin",
+  "snooze",
+  "unsnooze",
 ]);
 const MAX_KEY_LENGTH = 200;
 

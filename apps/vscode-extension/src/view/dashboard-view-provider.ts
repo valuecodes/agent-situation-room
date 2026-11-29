@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 
+import { bucketOf, recapOf, sectionOf } from "~/core/sections";
 import type { SessionStore } from "~/core/session-store";
 import type { AgentAdapter, AgentSession } from "~/core/types";
 import { parseWebviewMessage } from "~/view/messages";
@@ -10,6 +11,7 @@ import type {
   SessionRow,
   WebviewMessage,
 } from "~/view/messages";
+import { snoozeOptions } from "~/view/snooze-options";
 
 type ProviderOptions = {
   extensionUri: vscode.Uri;
@@ -22,16 +24,32 @@ type ProviderOptions = {
 
 const VIEW_ID = "agentSituationRoom.dashboard";
 
+type RowMarks = {
+  manual: ReadonlySet<string>;
+  pins: ReadonlyMap<string, number>;
+  snoozes: ReadonlyMap<string, number>;
+  now: number;
+};
+
 const toRow = (
   session: AgentSession,
   adapter: AgentAdapter | undefined,
-  manual: ReadonlySet<string>
+  marks: RowMarks
 ): SessionRow => {
   const check = adapter?.canOpen(session) ?? {
     kind: "none" as const,
     reason: "No adapter for this provider.",
   };
+  const pinnedAt = marks.pins.get(session.key);
+  const until = marks.snoozes.get(session.key);
+  const snoozedUntil =
+    until !== undefined && until > marks.now ? until : undefined;
+  const bucket = bucketOf(session, snoozedUntil !== undefined);
   return {
+    bucket,
+    section: sectionOf(bucket, pinnedAt !== undefined),
+    pinnedAt,
+    snoozedUntil,
     key: session.key,
     provider: adapter?.displayName ?? session.providerId,
     title: session.title,
@@ -40,7 +58,7 @@ const toRow = (
     status: session.status,
     statusDetail: session.statusDetail,
     live: session.live,
-    manuallyCompleted: manual.has(session.key),
+    manuallyCompleted: marks.manual.has(session.key),
     open: check.kind,
     openReason: check.kind === "chat" ? undefined : check.reason,
   };
@@ -84,10 +102,13 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
 
   const buildState = (): DashboardState => {
     const snapshot = store.snapshot();
+    const marks = { ...snapshot, now: Date.now() };
+    const rows = snapshot.sessions.map((session) =>
+      toRow(session, adapterFor(session), marks)
+    );
     return {
-      rows: snapshot.sessions.map((session) =>
-        toRow(session, adapterFor(session), snapshot.manual)
-      ),
+      rows,
+      recap: recapOf(rows.map((row) => row.bucket)),
       errors: snapshot.errors,
       updatedAt: snapshot.updatedAt,
     };
@@ -99,9 +120,7 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
       return;
     }
     const state = buildState();
-    const attention = state.rows.filter(
-      (row) => row.status === "permission" || row.status === "question"
-    ).length;
+    const { attention } = state.recap;
     view.badge =
       attention > 0
         ? { value: attention, tooltip: `${attention} need your attention` }
@@ -144,6 +163,28 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
       }
       case "reopen": {
         await store.reopen(session.key);
+        return;
+      }
+      case "pin": {
+        await store.pin(session.key);
+        return;
+      }
+      case "unpin": {
+        await store.unpin(session.key);
+        return;
+      }
+      case "snooze": {
+        const choice = await vscode.window.showQuickPick(
+          snoozeOptions(Date.now()),
+          { title: `Snooze "${session.title}"`, placeHolder: "Snooze until…" }
+        );
+        if (choice !== undefined) {
+          await store.snooze(session.key, choice.until);
+        }
+        return;
+      }
+      case "unsnooze": {
+        await store.unsnooze(session.key);
         return;
       }
       default: {

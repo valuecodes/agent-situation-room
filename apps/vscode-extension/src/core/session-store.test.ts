@@ -67,12 +67,51 @@ describe("createSessionStore", () => {
       now: () => 1000,
     });
     await store.refresh();
+    // Most recent activity first; the view groups them into sections.
     expect(store.snapshot().sessions.map((s) => s.key)).toStrictEqual([
-      "k3",
       "k4",
-      "k2",
       "k1",
+      "k2",
+      "k3",
     ]);
+  });
+
+  it("pins, snoozes and wakes sessions", async () => {
+    let clock = 1000;
+    const { adapter } = fakeAdapter(() => ({ sessions: [session({})] }));
+    const store = createSessionStore({
+      adapters: [adapter],
+      storage: memoryStorage().storage,
+      historyDays: () => 7,
+      now: () => clock,
+    });
+    await store.refresh();
+    await store.pin("claude-code:a");
+    await store.snooze("claude-code:a", 5000);
+    expect(store.snapshot().pins.get("claude-code:a")).toBe(1000);
+    expect(store.snapshot().snoozes.get("claude-code:a")).toBe(5000);
+    await store.unpin("claude-code:a");
+    await store.unsnooze("claude-code:a");
+    expect(store.snapshot().pins.size).toBe(0);
+    expect(store.snapshot().snoozes.size).toBe(0);
+    await store.snooze("claude-code:a", 5000);
+    clock = 6000;
+    await store.refresh();
+    expect(store.snapshot().snoozes.size).toBe(0);
+  });
+
+  it("clears a snooze when the session is completed", async () => {
+    const { adapter } = fakeAdapter(() => ({ sessions: [session({})] }));
+    const store = createSessionStore({
+      adapters: [adapter],
+      storage: memoryStorage().storage,
+      historyDays: () => 7,
+      now: () => 1000,
+    });
+    await store.refresh();
+    await store.snooze("claude-code:a", 5000);
+    await store.markCompleted("claude-code:a");
+    expect(store.snapshot().snoozes.size).toBe(0);
   });
 
   it("marks completed and reopens without polling again", async () => {

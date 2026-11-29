@@ -1,125 +1,71 @@
+import type { Section } from "~/core/sections";
 import { isKeyedAction } from "~/view/messages";
 import type {
   DashboardState,
-  KeyedAction,
   SessionRow,
   WebviewMessage,
 } from "~/view/messages";
+import { el, option } from "~/webview/dom";
 import {
   ALL,
-  ATTENTION,
+  BUCKETS,
   filterRows,
-  formatRelative,
+  groupRows,
   projectName,
   projectOptions,
-  readFilters,
-  STATUS_LABELS,
-  STATUSES,
+  readViewState,
 } from "~/webview/format";
 import type { Filters } from "~/webview/format";
+import { renderRow } from "~/webview/row";
+
+type SavedState = Filters & { collapsed: Section[] };
 
 type VsCodeApi = {
   postMessage: (message: WebviewMessage) => void;
   getState: () => unknown;
-  setState: (state: Filters) => void;
+  setState: (state: SavedState) => void;
 };
 
 declare const acquireVsCodeApi: () => VsCodeApi;
 
 const api = acquireVsCodeApi();
-let filters = readFilters(api.getState());
+const saved = readViewState(api.getState());
+let { filters } = saved;
+const collapsed = new Set<Section>(saved.collapsed);
 let state: DashboardState | undefined;
 
-const el = <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string
-): HTMLElementTagNameMap[K] => {
-  const node = document.createElement(tag);
-  if (className !== undefined) {
-    node.className = className;
-  }
-  if (text !== undefined) {
-    node.textContent = text;
-  }
-  return node;
-};
-
-const option = (value: string, label: string) => {
-  const node = el("option", undefined, label);
-  node.value = value;
-  return node;
+const save = () => {
+  api.setState({ ...filters, collapsed: [...collapsed] });
 };
 
 // Skeleton built once, so open dropdowns survive state updates.
 const app = document.querySelector("#app") ?? document.body;
+const recap = el("div", "recap");
 const projectSelect = el("select");
 projectSelect.setAttribute("aria-label", "Filter by project");
-const statusSelect = el("select");
-statusSelect.setAttribute("aria-label", "Filter by status");
-statusSelect.append(
-  option(ALL, "All statuses"),
-  option(ATTENTION, "Needs attention"),
-  ...STATUSES.map((status) => option(status, STATUS_LABELS[status]))
-);
 const toolbar = el("div", "toolbar");
-toolbar.append(projectSelect, statusSelect);
+toolbar.append(projectSelect);
 const errorBox = el("div", "errors");
-const summary = el("div", "summary");
-const list = el("ul", "sessions");
-app.append(toolbar, errorBox, summary, list);
+const sections = el("div", "sections");
+app.append(recap, toolbar, errorBox, sections);
 
-const button = (label: string, action: KeyedAction, row: SessionRow) => {
-  const node = el("button", undefined, label);
-  node.type = "button";
-  node.dataset.action = action;
-  node.dataset.key = row.key;
-  return node;
-};
+const tiles = BUCKETS.map(({ bucket, label }) => {
+  const tile = el("button", `tile tile-${bucket}`);
+  tile.type = "button";
+  tile.dataset.bucket = bucket;
+  const count = el("span", "count", "–");
+  tile.append(count, el("span", "label", label));
+  recap.append(tile);
+  return { bucket, tile, count };
+});
 
-const renderActions = (row: SessionRow) => {
-  const actions = el("div", "actions");
-  if (row.open === "chat") {
-    actions.append(button("Open Chat", "open", row));
-  } else if (row.open === "folder") {
-    const node = button("Open Project", "openFolder", row);
-    node.title = row.openReason ?? "";
-    actions.append(node);
-  } else if (row.openReason !== undefined) {
-    // Nothing to open (e.g. no message sent yet): say why instead of
-    // showing a button that does nothing.
-    actions.append(el("span", "note", row.openReason));
+const renderRecap = (current: DashboardState) => {
+  for (const { bucket, tile, count } of tiles) {
+    count.textContent = String(current.recap[bucket]);
+    const pressed = filters.bucket === bucket;
+    tile.setAttribute("aria-pressed", String(pressed));
+    tile.title = pressed ? "Show all" : "Show only these";
   }
-  if (row.manuallyCompleted) {
-    actions.append(button("Reopen", "reopen", row));
-  } else if (row.status !== "completed") {
-    const node = button("Complete", "markCompleted", row);
-    node.classList.add("secondary");
-    actions.append(node);
-  }
-  return actions;
-};
-
-const renderRow = (row: SessionRow, now: number) => {
-  const item = el("li", `session status-${row.status}`);
-  const head = el("div", "head");
-  const badge = el("span", "status", STATUS_LABELS[row.status]);
-  badge.title = row.statusDetail ?? STATUS_LABELS[row.status];
-  head.append(el("span", "dot"), badge);
-  const title = el("div", "title", row.title);
-  title.title = `${row.title} (${row.provider})`;
-  const meta = el("div", "meta");
-  const project = el("span", undefined, projectName(row.projectPath));
-  project.title = row.projectPath ?? "Unknown project";
-  meta.append(
-    project,
-    el("span", undefined, formatRelative(row.lastActivity, now))
-  );
-  if (row.statusDetail !== undefined) {
-    meta.append(el("span", undefined, row.statusDetail));
-  }
-  item.append(head, title, meta, renderActions(row));
-  return item;
 };
 
 const syncProjectOptions = (rows: SessionRow[]) => {
@@ -141,44 +87,91 @@ const syncProjectOptions = (rows: SessionRow[]) => {
     projectSelect.dataset.options = "";
   }
   projectSelect.value = filters.project;
-  statusSelect.value = filters.status;
+};
+
+const renderSections = (rows: SessionRow[], now: number) => {
+  const groups = groupRows(rows);
+  sections.replaceChildren(
+    ...groups.map((group) => {
+      const details = el("details", `section section-${group.section}`);
+      details.open = !collapsed.has(group.section);
+      details.dataset.section = group.section;
+      const summary = el("summary");
+      summary.title = group.hint;
+      summary.append(
+        el("span", "section-label", group.label),
+        el("span", "section-count", String(group.rows.length))
+      );
+      const list = el("ul", "sessions");
+      list.append(...group.rows.map((row) => renderRow(row, now)));
+      details.append(summary, list);
+      return details;
+    })
+  );
+  if (groups.length === 0) {
+    sections.append(el("p", "empty", "No conversations match."));
+  }
 };
 
 const render = () => {
   if (state === undefined) {
-    summary.textContent = "Loading conversations…";
+    sections.replaceChildren(el("p", "empty", "Loading conversations…"));
     return;
   }
-  const now = Date.now();
   syncProjectOptions(state.rows);
+  renderRecap(state);
   errorBox.replaceChildren(
     ...state.errors.map((error) => el("div", "error", error))
   );
-  const rows = filterRows(state.rows, filters);
-  summary.textContent =
-    rows.length === state.rows.length
-      ? `${rows.length} conversations`
-      : `${rows.length} of ${state.rows.length} conversations`;
-  list.replaceChildren(...rows.map((row) => renderRow(row, now)));
-  if (rows.length === 0) {
-    list.append(el("li", "empty", "No conversations match."));
-  }
+  renderSections(filterRows(state.rows, filters), Date.now());
 };
 
 const setFilters = (next: Filters) => {
   filters = next;
-  api.setState(filters);
+  save();
   render();
 };
 
 projectSelect.addEventListener("change", () => {
   setFilters({ ...filters, project: projectSelect.value });
 });
-statusSelect.addEventListener("change", () => {
-  setFilters({ ...filters, status: statusSelect.value });
+
+recap.addEventListener("click", (event) => {
+  const tile =
+    event.target instanceof Element
+      ? event.target.closest<HTMLButtonElement>("button[data-bucket]")
+      : null;
+  const bucket = tile?.dataset.bucket;
+  if (bucket !== undefined) {
+    setFilters({
+      ...filters,
+      bucket: filters.bucket === bucket ? ALL : bucket,
+    });
+  }
 });
 
-list.addEventListener("click", (event) => {
+// `toggle` does not bubble, so listen in the capture phase.
+sections.addEventListener(
+  "toggle",
+  (event) => {
+    const details = event.target;
+    if (!(details instanceof HTMLDetailsElement)) {
+      return;
+    }
+    const section = details.dataset.section as Section | undefined;
+    if (section !== undefined) {
+      if (details.open) {
+        collapsed.delete(section);
+      } else {
+        collapsed.add(section);
+      }
+      save();
+    }
+  },
+  true
+);
+
+sections.addEventListener("click", (event) => {
   const target =
     event.target instanceof Element
       ? event.target.closest<HTMLButtonElement>("button[data-action]")
@@ -202,7 +195,7 @@ globalThis.addEventListener("message", (event: MessageEvent<unknown>) => {
   }
   const next = data.state;
   state = next;
-  const content = JSON.stringify([next.rows, next.errors]);
+  const content = JSON.stringify([next.rows, next.recap, next.errors]);
   if (content !== lastContent) {
     lastContent = content;
     render();

@@ -1,17 +1,19 @@
 import {
   applyCompletionFlags,
-  markCompleted as markFlag,
-  pruneCompletionFlags,
-  reopen as reopenFlag,
+  clearMark,
+  pruneMarks,
+  setMark,
 } from "~/core/completion-flags";
-import type { CompletionFlags } from "~/core/completion-flags";
+import type { Marks } from "~/core/completion-flags";
 import {
   parseFlags,
   parseRemembered,
   pruneRemembered,
   rememberLive,
 } from "~/core/remembered-sessions";
-import type { AgentAdapter, AgentSession, SessionStatus } from "~/core/types";
+import { activeSnoozes, parseSnoozes } from "~/core/snoozes";
+import type { Snoozes } from "~/core/snoozes";
+import type { AgentAdapter, AgentSession } from "~/core/types";
 
 /** The subset of `vscode.Memento` the store needs, so it stays testable. */
 type StateStorage = {
@@ -20,9 +22,14 @@ type StateStorage = {
 };
 
 type StoreSnapshot = {
+  /** Most recent activity first; the view groups them into sections. */
   sessions: AgentSession[];
   /** Keys whose `completed` status comes from a manual flag. */
   manual: ReadonlySet<string>;
+  /** Pinned keys -> when they were pinned. */
+  pins: ReadonlyMap<string, number>;
+  /** Snoozed keys -> until when. */
+  snoozes: ReadonlyMap<string, number>;
   errors: string[];
   updatedAt: number;
 };
@@ -36,23 +43,14 @@ type StoreOptions = {
 };
 
 const FLAGS_KEY = "agentSituationRoom.completionFlags";
+const PINS_KEY = "agentSituationRoom.pins";
+const SNOOZES_KEY = "agentSituationRoom.snoozes";
 const REMEMBERED_KEY = "agentSituationRoom.rememberedSessions";
 const DAY_MS = 86_400_000;
-
-// Attention first, then work that is running, then the rest.
-const STATUS_ORDER: Record<SessionStatus, number> = {
-  permission: 0,
-  question: 1,
-  idle: 2,
-  "in-progress": 3,
-  unknown: 4,
-  completed: 5,
-};
 
 const sortSessions = (sessions: AgentSession[]): AgentSession[] =>
   sessions.toSorted(
     (a, b) =>
-      STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
       (b.lastActivity ?? 0) - (a.lastActivity ?? 0) ||
       a.key.localeCompare(b.key)
   );
@@ -70,12 +68,15 @@ const createSessionStore = (options: StoreOptions) => {
   let snapshot: StoreSnapshot = {
     sessions: [],
     manual: new Set(),
+    pins: new Map(),
+    snoozes: new Map(),
     errors: [],
     updatedAt: 0,
   };
   let running: Promise<void> | undefined;
 
-  const readFlags = (): CompletionFlags => parseFlags(storage.get(FLAGS_KEY));
+  const readMarks = (key: string): Marks => parseFlags(storage.get(key));
+  const readSnoozes = (): Snoozes => parseSnoozes(storage.get(SNOOZES_KEY));
 
   const writeIfChanged = async (key: string, value: unknown) => {
     if (!sameJson(storage.get(key), value)) {
@@ -83,19 +84,24 @@ const createSessionStore = (options: StoreOptions) => {
     }
   };
 
-  // Applies the manual flags to the last adapter result and publishes it.
+  // Applies flags, pins and snoozes to the last adapter result and publishes.
   const publish = async () => {
     const now = clock();
     const cutoff = now - options.historyDays() * DAY_MS;
-    const applied = applyCompletionFlags(raw, readFlags());
     const listed = new Set(raw.map((session) => session.key));
-    await writeIfChanged(
-      FLAGS_KEY,
-      pruneCompletionFlags(applied.flags, listed, cutoff)
-    );
+    const applied = applyCompletionFlags(raw, readMarks(FLAGS_KEY));
+    const pins = pruneMarks(readMarks(PINS_KEY), listed, cutoff);
+    const snoozes = activeSnoozes(readSnoozes(), applied.sessions, now);
+    await writeIfChanged(FLAGS_KEY, pruneMarks(applied.flags, listed, cutoff));
+    await writeIfChanged(PINS_KEY, pins);
+    await writeIfChanged(SNOOZES_KEY, snoozes);
     snapshot = {
       sessions: sortSessions(applied.sessions),
       manual: applied.manual,
+      pins: new Map(Object.entries(pins)),
+      snoozes: new Map(
+        Object.entries(snoozes).map(([key, { until }]) => [key, until])
+      ),
       errors,
       updatedAt: now,
     };
@@ -145,13 +151,43 @@ const createSessionStore = (options: StoreOptions) => {
     return running;
   };
 
+  const withoutSnooze = (key: string) =>
+    Object.fromEntries(
+      Object.entries(readSnoozes()).filter(([k]) => k !== key)
+    );
+
   const markCompleted = async (key: string) => {
-    await storage.update(FLAGS_KEY, markFlag(readFlags(), key, clock()));
+    await storage.update(
+      FLAGS_KEY,
+      setMark(readMarks(FLAGS_KEY), key, clock())
+    );
+    await storage.update(SNOOZES_KEY, withoutSnooze(key));
     await publish();
   };
 
   const reopen = async (key: string) => {
-    await storage.update(FLAGS_KEY, reopenFlag(readFlags(), key));
+    await storage.update(FLAGS_KEY, clearMark(readMarks(FLAGS_KEY), key));
+    await publish();
+  };
+
+  const pin = async (key: string) => {
+    await storage.update(PINS_KEY, setMark(readMarks(PINS_KEY), key, clock()));
+    await publish();
+  };
+
+  const unpin = async (key: string) => {
+    await storage.update(PINS_KEY, clearMark(readMarks(PINS_KEY), key));
+    await publish();
+  };
+
+  const snooze = async (key: string, until: number) => {
+    const next: Snoozes = { ...readSnoozes(), [key]: { at: clock(), until } };
+    await storage.update(SNOOZES_KEY, next);
+    await publish();
+  };
+
+  const unsnooze = async (key: string) => {
+    await storage.update(SNOOZES_KEY, withoutSnooze(key));
     await publish();
   };
 
@@ -164,6 +200,10 @@ const createSessionStore = (options: StoreOptions) => {
     refresh,
     markCompleted,
     reopen,
+    pin,
+    unpin,
+    snooze,
+    unsnooze,
     onChange,
     snapshot: () => snapshot,
     find: (key: string) =>

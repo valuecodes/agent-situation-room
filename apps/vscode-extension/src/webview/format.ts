@@ -1,10 +1,10 @@
+import type { Bucket, Section } from "~/core/sections";
 import type { SessionStatus } from "~/core/types";
 import type { SessionRow } from "~/view/messages";
 
-type Filters = { project: string; status: string };
+type Filters = { project: string; bucket: string };
 
 const ALL = "all";
-const ATTENTION = "attention";
 const NO_PROJECT = "none";
 
 const STATUS_LABELS: Record<SessionStatus, string> = {
@@ -16,7 +16,26 @@ const STATUS_LABELS: Record<SessionStatus, string> = {
   completed: "Completed",
 };
 
-const STATUSES = Object.keys(STATUS_LABELS) as SessionStatus[];
+/** Recap tiles, in display order. */
+const BUCKETS: { bucket: Bucket; label: string }[] = [
+  { bucket: "attention", label: "Needs attention" },
+  { bucket: "running", label: "Running" },
+  { bucket: "snoozed", label: "Snoozed" },
+  { bucket: "completed", label: "Completed" },
+];
+
+/** Sections, top to bottom. */
+const SECTIONS: { section: Section; label: string; hint: string }[] = [
+  { section: "pinned", label: "Pinned", hint: "Kept on top" },
+  {
+    section: "active",
+    label: "Active",
+    hint: "Waiting for you: approval, an answer or a review",
+  },
+  { section: "working", label: "Working", hint: "Agents working right now" },
+  { section: "snoozed", label: "Snoozed", hint: "Postponed for now" },
+  { section: "settled", label: "Settled", hint: "Finished or dismissed" },
+];
 
 const formatRelative = (ms: number | undefined, now: number): string => {
   if (ms === undefined) {
@@ -33,6 +52,19 @@ const formatRelative = (ms: number | undefined, now: number): string => {
   return hours < 24 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
 };
 
+/** "until 14:00" today, otherwise "until Mon 09:00". */
+const formatUntil = (until: number, now: number): string => {
+  const date = new Date(until);
+  const time = date.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const sameDay = new Date(now).toDateString() === date.toDateString();
+  return sameDay
+    ? `until ${time}`
+    : `until ${date.toLocaleDateString([], { weekday: "short" })} ${time}`;
+};
+
 const projectName = (path: string | undefined): string =>
   path === undefined
     ? "Unknown project"
@@ -47,51 +79,70 @@ const projectOptions = (rows: SessionRow[]): [string, string][] => {
   return [...byValue].toSorted((a, b) => a[1].localeCompare(b[1]));
 };
 
-const matchesStatus = (row: SessionRow, status: string): boolean => {
-  if (status === ALL) {
-    return true;
-  }
-  if (status === ATTENTION) {
-    return row.status === "permission" || row.status === "question";
-  }
-  return row.status === status;
-};
-
 const filterRows = (rows: SessionRow[], filters: Filters): SessionRow[] =>
   rows.filter(
     (row) =>
       (filters.project === ALL ||
         (row.projectPath ?? NO_PROJECT) === filters.project) &&
-      matchesStatus(row, filters.status)
+      (filters.bucket === ALL || row.bucket === filters.bucket)
   );
 
-/** Restores saved filters, falling back to "all" for anything invalid. */
-const readFilters = (value: unknown): Filters => {
+/**
+ * Rows per section, in section order, skipping empty ones. Rows arrive
+ * newest activity first, so a session that just finished or asked for you
+ * lands at the top of Active. Pinned keep their pin order; snoozed wake
+ * soonest first.
+ */
+const groupRows = (
+  rows: SessionRow[]
+): { section: Section; label: string; hint: string; rows: SessionRow[] }[] =>
+  SECTIONS.map((info) => {
+    const inSection = rows.filter((row) => row.section === info.section);
+    if (info.section === "pinned") {
+      inSection.sort((a, b) => (a.pinnedAt ?? 0) - (b.pinnedAt ?? 0));
+    } else if (info.section === "snoozed") {
+      inSection.sort((a, b) => (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0));
+    }
+    return { ...info, rows: inSection };
+  }).filter((group) => group.rows.length > 0);
+
+/** Restores saved view state, falling back to defaults for anything invalid. */
+const readViewState = (
+  value: unknown
+): { filters: Filters; collapsed: Section[] } => {
   const saved =
     typeof value === "object" && value !== null
-      ? (value as Partial<Record<keyof Filters, unknown>>)
+      ? (value as { project?: unknown; bucket?: unknown; collapsed?: unknown })
       : {};
-  const status =
-    typeof saved.status === "string" &&
-    (saved.status === ATTENTION ||
-      STATUSES.some((known) => known === saved.status))
-      ? saved.status
+  const bucket =
+    typeof saved.bucket === "string" &&
+    BUCKETS.some((tile) => tile.bucket === saved.bucket)
+      ? saved.bucket
       : ALL;
+  const collapsed = Array.isArray(saved.collapsed)
+    ? SECTIONS.map((info) => info.section).filter((section) =>
+        (saved.collapsed as unknown[]).includes(section)
+      )
+    : (["settled"] satisfies Section[]);
   return {
-    project: typeof saved.project === "string" ? saved.project : ALL,
-    status,
+    filters: {
+      project: typeof saved.project === "string" ? saved.project : ALL,
+      bucket,
+    },
+    collapsed,
   };
 };
 
 export type { Filters };
 export {
   ALL,
-  ATTENTION,
+  BUCKETS,
   filterRows,
   formatRelative,
+  formatUntil,
+  groupRows,
   projectName,
   projectOptions,
-  readFilters,
+  readViewState,
   STATUS_LABELS,
-  STATUSES,
 };
