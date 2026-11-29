@@ -1,0 +1,76 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Every external dependency version, referenced as `catalog:` from the
+# manifests. Update everything with `pnpm up --latest -r`, which rewrites only
+# this file and the lockfile.
+#
+# Not here: `@repo/*` deps (stay `workspace:*`). Scoped keys must be
+# double-quoted.
+catalog:
+  "@tailwindcss/postcss": 4.3.3
+  # Held on the Node 26 line to match `.nvmrc` (see `updateConfig` below).
+  "@types/node": 26.6.5
+  "@types/react": 19.3.0
+  "@types/react-dom": 19.3.0
+  "@vitejs/plugin-react": 6.1.2
+  knip: 6.41.0
+  oxfmt: 0.73.0
+  oxlint: 1.88.0
+  oxlint-tsgolint: 7.0.2004
+  pino: 10.4.0
+  react: 19.3.1
+  react-dom: 19.3.1
+  tailwindcss: 4.3.3
+  turbo: 2.11.8
+  # `typescript` is the native (Go) compiler; its binary is still `tsc`.
+  typescript: 7.0.2
+  vite: 8.3.4
+  vitest: 5.0.5
+  wrangler: 4.151.0
+
+# Skipped by `pnpm up --latest`. `@types/node` must track the Node major in
+# `.nvmrc`, so bump it by hand within that line.
+updateConfig:
+  ignoreDependencies:
+    - "@types/node"
+
+# Makes `pnpm add` / `pnpm update` use the catalog and reject conflicting
+# versions. Plain `pnpm install` never evaluates it, so it is an authoring
+# guardrail, not a CI check.
+catalogMode: strict
+
+# Writes exact versions (no `^` or `~`) on `pnpm add`. pnpm 12 reads only
+# auth settings from `.npmrc`, so this has to live here.
+saveExact: true
+
+allowBuilds:
+  # Installs Tailwind 4's native binary. Without it Tailwind silently emits no
+  # styles, and `pnpm build` still passes.
+  "@tailwindcss/oxide": true
+  # Still used by Vite's dependency pre-bundling and Vitest's transforms.
+  esbuild: true
+  # Wrangler's local runtime (playground deploy). Its binary ships in the
+  # optional @cloudflare/workerd-<platform> package, so the postinstall (a check
+  # plus a fallback download) isn't needed, and `wrangler deploy` of static
+  # assets never runs workerd. It has to be listed, even as false, or the
+  # install fails with ERR_PNPM_IGNORED_BUILDS.
+  workerd: false
+
+# pnpm already fails the install when the root `engines.node` doesn't match.
+# This also refuses any non-optional dependency whose own `engines` excludes
+# the running Node.js, instead of only warning.
+engineStrict: true
+
+# 14 days, in minutes: a new release is not resolvable until it is this old.
+# So `pnpm up --latest` deliberately skips fresh releases; use
+# `minimumReleaseAgeExclude` if one package must move faster.
+minimumReleaseAge: 20160
+
+# Fails when a version has weaker trust evidence (provenance, trusted
+# publishing) than an earlier one, the usual sign of a hijacked account.
+# Also re-checked on `--frozen-lockfile` installs. If a downgrade is
+# legitimate, exclude that exact version in `trustPolicyExclude` with a reason,
+# never a bare package name.
+trustPolicy: no-downgrade
