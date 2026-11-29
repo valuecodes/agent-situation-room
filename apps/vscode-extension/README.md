@@ -13,7 +13,7 @@ for others later.
 ## What it shows
 
 At the top, four recap tiles count conversations that **need attention**, are
-**running**, are **snoozed** or are **completed**. Click a tile to show only
+**running**, are **snoozed** or are **done**. Click a tile to show only
 those; click it again to show everything. Below them, the project filter
 defaults to **Current project** (this window's folder); pick **All projects**
 or a single project instead. The tiles count the chosen projects, while the
@@ -21,13 +21,13 @@ activity bar badge counts conversations needing attention in every project.
 
 Conversations are grouped into sections, top to bottom:
 
-| Section     | What is in it                                                                                                                                                                              |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Pinned**  | Conversations you pinned, whatever their state.                                                                                                                                            |
-| **Active**  | Your inbox: waiting for approval, waiting for an answer, finished and ready for review, or stopped running without being settled (including recent conversations from transcript history). |
-| **Working** | Agents working right now.                                                                                                                                                                  |
-| **Snoozed** | Conversations you postponed. They come back when the snooze ends, or as soon as they ask for you.                                                                                          |
-| **Settled** | Only what you marked **Complete**. Collapsed by default.                                                                                                                                   |
+| Section     | What is in it                                                                                                                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Pinned**  | Conversations you pinned, whatever their state.                                                                                                                                                |
+| **Active**  | Your inbox: waiting for approval, waiting for an answer, finished and ready for review, or stopped running without being marked done (including recent conversations from transcript history). |
+| **Working** | Agents working right now.                                                                                                                                                                      |
+| **Snoozed** | Conversations you postponed. They come back when the snooze ends, or as soon as they ask for you.                                                                                              |
+| **Done**    | Only what you marked **Done**. Collapsed by default.                                                                                                                                           |
 
 Within a section, the most recent activity comes first, so when an agent
 finishes or asks for something it moves from **Working** to the top of
@@ -42,14 +42,14 @@ Each conversation has a status:
 | Question asked          | The session is waiting for your input, or a background session is blocked on you.                        |
 | Idle / ready for review | The session's turn has finished, or a background task finished.                                          |
 | In progress             | Claude is working.                                                                                       |
-| Completed               | You marked it completed. Nothing is completed automatically.                                             |
+| Done                    | You marked it done. Nothing is marked done automatically.                                                |
 | Unknown                 | No reliable status: the process is not running, live status is unavailable, or a reason is unrecognised. |
 
 Actions on each conversation:
 
-- **Complete** settles it; **Reopen** brings it back. A completed conversation
-  reopens by itself when it is running and shows new activity after you
-  marked it.
+- **Done** moves it to the Done section; **Reopen** brings it back. A done
+  conversation reopens by itself when it is running and shows new activity
+  after you marked it.
 - **Snooze** hides it until a time you pick (1 hour, 4 hours, tomorrow or next
   week at 09:00); **Wake** ends the snooze early.
 - **Pin** keeps it at the top; **Unpin** returns it to its section.
@@ -122,7 +122,7 @@ shows them instead of the default name. A name you set yourself (`/rename` or
 
 `history.enabled` also lists transcripts modified within `historyDays`, so
 conversations it never saw running show up too (as **Unknown**, in **Active**
-until you mark them **Complete**), so none are missed.
+until you mark them **Done**), so none are missed.
 
 For both, it reads at most the first and last 16 KB of a transcript, with at
 most 1 MB of new reads per refresh, and re-reads a file only when it has
@@ -153,7 +153,7 @@ an Extension Development Host. Manual checks:
 2. Ask for a command that needs approval: **Permission required** and a badge.
 3. Have Claude ask you a question: **Question asked**.
 4. **Open Chat** focuses an open tab and resumes a closed one.
-5. **Complete**, then send a new prompt: the row reopens.
+5. **Done**, then send a new prompt: the row reopens.
 6. A session from another folder shows **Open Project**.
 7. Set `claudePath` to a bad path in user settings: a warning appears and rows
    show **Unknown**.
@@ -162,7 +162,7 @@ an Extension Development Host. Manual checks:
 
 - **Status needs a running process.** `claude agents` reports status only for
   live sessions. Ended conversations show **Unknown** and stay in **Active**
-  until you mark them **Complete**. They appear if the extension saw them
+  until you mark them **Done**. They appear if the extension saw them
   running, or (with `history.enabled`) if their transcript changed within
   `historyDays`; after that they drop off the list.
 - **Question vs. permission** comes from the `waitingFor` text. Values other

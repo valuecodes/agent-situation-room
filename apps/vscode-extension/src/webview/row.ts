@@ -36,7 +36,7 @@ const renderActions = (row: SessionRow) => {
   if (row.manuallyCompleted) {
     actions.append(button("Reopen", "reopen", row, true));
   } else if (row.status !== "completed") {
-    actions.append(button("Complete", "markCompleted", row, true));
+    actions.append(button("Done", "markCompleted", row, true));
   }
   if (row.snoozedUntil !== undefined) {
     actions.append(button("Wake", "unsnooze", row, true));

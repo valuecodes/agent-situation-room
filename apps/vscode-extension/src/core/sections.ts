@@ -9,7 +9,7 @@ import type { AgentSession } from "~/core/types";
 type Bucket = "attention" | "running" | "snoozed" | "completed";
 
 /** Where a conversation is listed. Pinned ones stay on top whatever their state. */
-type Section = "pinned" | "active" | "working" | "snoozed" | "settled";
+type Section = "pinned" | "active" | "working" | "snoozed" | "done";
 
 type Recap = Record<Bucket, number>;
 
@@ -17,7 +17,7 @@ const SECTION_OF_BUCKET: Record<Bucket, Section> = {
   attention: "active",
   running: "working",
   snoozed: "snoozed",
-  completed: "settled",
+  completed: "done",
 };
 
 const bucketOf = (
@@ -35,8 +35,8 @@ const bucketOf = (
     case "question":
     case "idle":
     case "unknown": {
-      // Includes sessions that stopped running without being settled: they
-      // stay yours to review until you mark them complete.
+      // Includes sessions that stopped running without being marked done:
+      // they stay yours to review until you mark them done.
       return "attention";
     }
     case "completed": {

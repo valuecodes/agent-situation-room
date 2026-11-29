@@ -94,7 +94,7 @@ describe("format helpers", () => {
 
   it("groups rows into sections in order, skipping empty ones", () => {
     const groups = groupRows([
-      row({ key: "settled", section: "settled" }),
+      row({ key: "done", section: "done" }),
       row({ key: "active-new", section: "active" }),
       row({ key: "pin-late", section: "pinned", pinnedAt: 20 }),
       row({ key: "active-old", section: "active" }),
@@ -108,14 +108,14 @@ describe("format helpers", () => {
       ["pinned", ["pin-early", "pin-late"]],
       ["active", ["active-new", "active-old"]],
       ["snoozed", ["snooze-soon", "snooze-late"]],
-      ["settled", ["settled"]],
+      ["done", ["done"]],
     ]);
   });
 
   it("restores saved view state and rejects invalid values", () => {
     expect(readViewState(undefined)).toStrictEqual({
       filters: { project: "current", bucket: "all" },
-      collapsed: ["settled"],
+      collapsed: ["done"],
     });
     expect(
       readViewState({
@@ -131,7 +131,7 @@ describe("format helpers", () => {
       readViewState({ projectFilter: 4, bucket: "bogus", collapsed: "x" })
     ).toStrictEqual({
       filters: { project: "current", bucket: "all" },
-      collapsed: ["settled"],
+      collapsed: ["done"],
     });
   });
 

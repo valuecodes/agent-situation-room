@@ -14,7 +14,7 @@ const STATUS_LABELS: Record<SessionStatus, string> = {
   idle: "Idle / ready for review",
   "in-progress": "In progress",
   unknown: "Unknown",
-  completed: "Completed",
+  completed: "Done",
 };
 
 /** Recap tiles, in display order. */
@@ -22,7 +22,7 @@ const BUCKETS: { bucket: Bucket; label: string }[] = [
   { bucket: "attention", label: "Needs attention" },
   { bucket: "running", label: "Running" },
   { bucket: "snoozed", label: "Snoozed" },
-  { bucket: "completed", label: "Completed" },
+  { bucket: "completed", label: "Done" },
 ];
 
 /** Sections, top to bottom. */
@@ -35,7 +35,7 @@ const SECTIONS: { section: Section; label: string; hint: string }[] = [
   },
   { section: "working", label: "Working", hint: "Agents working right now" },
   { section: "snoozed", label: "Snoozed", hint: "Postponed for now" },
-  { section: "settled", label: "Settled", hint: "Finished or dismissed" },
+  { section: "done", label: "Done", hint: "What you marked as done" },
 ];
 
 const formatRelative = (ms: number | undefined, now: number): string => {
@@ -156,7 +156,7 @@ const readViewState = (
     ? SECTIONS.map((info) => info.section).filter((section) =>
         (saved.collapsed as unknown[]).includes(section)
       )
-    : (["settled"] satisfies Section[]);
+    : (["done"] satisfies Section[]);
   return {
     filters: {
       project:

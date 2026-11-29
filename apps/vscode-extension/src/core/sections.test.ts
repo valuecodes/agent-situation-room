@@ -25,7 +25,7 @@ describe("sections", () => {
     );
   });
 
-  it("keeps stopped conversations in the inbox until settled", () => {
+  it("keeps stopped conversations in the inbox until marked done", () => {
     expect(bucketOf(session({ status: "unknown", live: false }), false)).toBe(
       "attention"
     );
@@ -44,7 +44,7 @@ describe("sections", () => {
     expect(sectionOf("attention", false)).toBe("active");
     expect(sectionOf("running", false)).toBe("working");
     expect(sectionOf("snoozed", false)).toBe("snoozed");
-    expect(sectionOf("completed", false)).toBe("settled");
+    expect(sectionOf("completed", false)).toBe("done");
     expect(sectionOf("running", true)).toBe("pinned");
   });
 
