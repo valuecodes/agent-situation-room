@@ -8,34 +8,60 @@ import {
 import type { PendingOpen } from "~/core/pending-open";
 import type { AgentAdapter, AgentSession } from "~/core/types";
 
-// Open Project hands the chat over to the new window through shared
-// extension state: VS Code's `vscode.openFolder` cannot carry an argument.
+// Add to Window opens the chat once its folder is part of this window. Adding
+// a folder to a single-folder window reloads it as a multi-root workspace
+// (restarting this extension), so the chat to open is left as a short-lived
+// note in extension state and picked up after the folders change or the
+// extension starts again.
 const PENDING_KEY = "agentSituationRoom.pendingOpen";
 
-/** Called before opening a session's folder in a new window. */
-const leavePendingOpen = async (
+type Log = (message: string) => void;
+
+/** The folder as a URI of this window (keeps e.g. a Remote SSH authority). */
+const folderUri = (path: string): vscode.Uri => {
+  const local = vscode.Uri.file(path);
+  const base = vscode.workspace.workspaceFolders?.[0]?.uri;
+  return base === undefined ? local : base.with({ path: local.path });
+};
+
+/** Adds the session's folder to this window, then its chat opens. */
+const addToWindowAndOpen = async (
   state: vscode.Memento,
-  session: AgentSession
+  session: AgentSession,
+  log: Log
 ) => {
-  if (session.sessionId === undefined || session.projectPath === undefined) {
+  const { sessionId, projectPath } = session;
+  if (sessionId === undefined || projectPath === undefined) {
     return;
   }
   const pending: PendingOpen = {
     providerId: session.providerId,
-    sessionId: session.sessionId,
-    folder: session.projectPath,
+    sessionId,
+    folder: projectPath,
     expiresAt: Date.now() + PENDING_OPEN_TTL_MS,
   };
   await state.update(PENDING_KEY, pending);
+  const index = vscode.workspace.workspaceFolders?.length ?? 0;
+  const added = vscode.workspace.updateWorkspaceFolders(index, 0, {
+    uri: folderUri(projectPath),
+  });
+  log(`Add to window: folder ${added ? "added" : "could not be added"}.`);
+  if (!added) {
+    await state.update(PENDING_KEY, undefined);
+    void vscode.window.showErrorMessage(
+      `Could not add ${projectPath} to this window.`
+    );
+  }
 };
 
 /**
- * On startup: if a pending open is meant for a folder open in this window,
- * consume it and open that chat through its adapter's documented route.
+ * Opens a chat left by Add to Window once its folder is in this window.
+ * Runs on startup and whenever the window's folders change.
  */
 const resumePendingOpen = async (
   state: vscode.Memento,
-  adapters: AgentAdapter[]
+  adapters: AgentAdapter[],
+  log: Log
 ) => {
   const pending = parsePendingOpen(state.get(PENDING_KEY));
   if (pending === undefined) {
@@ -45,10 +71,11 @@ const resumePendingOpen = async (
     (folder) => folder.uri.fsPath
   );
   const decision = decidePendingOpen(pending, folders, Date.now());
+  log(`Pending chat: ${decision}.`);
   if (decision === "keep") {
     return;
   }
-  // Consume before opening, so no other window opens it too.
+  // Consume before opening, so it opens only once.
   await state.update(PENDING_KEY, undefined);
   const adapter = adapters.find((a) => a.id === pending.providerId);
   if (decision === "drop" || adapter === undefined) {
@@ -62,12 +89,14 @@ const resumePendingOpen = async (
     projectPath: pending.folder,
     status: "unknown",
     live: false,
-    // Only sessions with a transcript get an Open Project button.
+    // Only sessions with a transcript get an Add to Window button.
     resumable: true,
   };
-  if (adapter.canOpen(session).kind === "chat") {
+  const check = adapter.canOpen(session);
+  log(`Pending chat: can open as ${check.kind}.`);
+  if (check.kind === "chat") {
     await adapter.open(session);
   }
 };
 
-export { leavePendingOpen, resumePendingOpen };
+export { addToWindowAndOpen, resumePendingOpen };

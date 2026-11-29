@@ -51,7 +51,7 @@ const canOpen = (session: AgentSession): OpenCheck => {
   return {
     kind: "folder",
     reason:
-      "This conversation belongs to another folder. Open that folder, then use Open Chat there.",
+      "This conversation's folder is not in this window. Add it to the window and the chat opens.",
   };
 };
 
@@ -67,26 +67,6 @@ const open = async (session: AgentSession) => {
     query: `session=${encodeURIComponent(session.sessionId)}`,
   });
   await vscode.env.openExternal(uri);
-};
-
-const openFolder = async (session: AgentSession) => {
-  const { projectPath } = session;
-  if (projectPath === undefined) {
-    return;
-  }
-  // Keep the current window's scheme and authority (e.g. a Remote SSH host).
-  const base = vscode.workspace.workspaceFolders?.[0]?.uri;
-  if (base === undefined && vscode.env.remoteName !== undefined) {
-    void vscode.window.showInformationMessage(
-      `Open ${projectPath} on the remote host to continue this conversation.`
-    );
-    return;
-  }
-  const local = vscode.Uri.file(projectPath);
-  const target = base === undefined ? local : base.with({ path: local.path });
-  await vscode.commands.executeCommand("vscode.openFolder", target, {
-    forceNewWindow: true,
-  });
 };
 
 /**
@@ -140,7 +120,6 @@ const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
     },
     canOpen,
     open,
-    openFolder,
   };
 };
 

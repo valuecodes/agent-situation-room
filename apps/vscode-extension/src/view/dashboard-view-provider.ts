@@ -20,8 +20,8 @@ type ProviderOptions = {
   /** Called when the view appears, becomes visible/hidden or is disposed. */
   onViewChange: () => void;
   refresh: () => void;
-  /** Leaves a note so the new window opens this chat once it starts. */
-  beforeOpenFolder: (session: AgentSession) => Promise<void>;
+  /** Adds the session's folder to this window, then opens its chat. */
+  addToWindow: (session: AgentSession) => Promise<void>;
 };
 
 const VIEW_ID = "agentSituationRoom.dashboard";
@@ -153,10 +153,9 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         }
         return;
       }
-      case "openFolder": {
+      case "addFolder": {
         if (adapter.canOpen(session).kind === "folder") {
-          await options.beforeOpenFolder(session);
-          await adapter.openFolder(session);
+          await options.addToWindow(session);
         }
         return;
       }

@@ -151,7 +151,8 @@ an Extension Development Host. Manual checks:
 3. Have Claude ask you a question: **Question asked**.
 4. **Open Chat** focuses an open tab and resumes a closed one.
 5. **Complete**, then send a new prompt: the row reopens.
-6. A session from another folder shows **Open Project**.
+6. A session from another folder shows **Add to Window**; clicking it adds
+   the folder to this window and opens the chat.
 7. Set `claudePath` to a bad path in user settings: a warning appears and rows
    show **Unknown**.
 
@@ -165,19 +166,21 @@ an Extension Development Host. Manual checks:
 - **Question vs. permission** comes from the `waitingFor` text. Values other
   than permission or input/question show as **Unknown** with the raw reason in
   the tooltip.
-- **Open Chat works only for sessions of the current window's folder.** The
-  Claude Code URI handler resumes sessions from the folder open in VS Code and
-  starts a fresh conversation for anything else, so other folders get **Open
-  Project** instead. That opens the folder in a new window and opens the chat
-  there once the window has started: the extension leaves a note in its own
-  storage (valid for 2 minutes) that the new window picks up. If the folder is
-  already open in another window, VS Code switches to it and the chat is not
-  opened; use **Open Chat** there. A session without a transcript yet (no
-  message sent) cannot be opened, and says so. The URI goes to the focused VS
-  Code window.
-- **Starts with VS Code.** To pick up that note, the extension activates in
-  every window at startup. It does nothing else there (no CLI runs, no
-  polling) until you open the dashboard.
+- **Open Chat works only for conversations whose folder is in this window.**
+  The Claude Code URI handler resumes sessions from the folder open in VS Code
+  and starts a fresh conversation for anything else, so a conversation from
+  another folder gets **Add to Window** instead. It adds that folder to this
+  window (VS Code's multi-root workspaces), then opens the chat. The first
+  time, a single-folder window reloads as an untitled multi-root workspace; to
+  open the chat after that reload, the extension leaves itself a note in its
+  storage, valid for 2 minutes. Save the workspace (_File → Save Workspace
+  As…_) to keep the folder set. The docs do not say whether the URI handler
+  searches every folder of a multi-root window; if it opens an empty chat
+  instead, close it and use the conversation's own folder window. A session
+  without a transcript yet (no message sent) cannot be opened, and says so.
+- **Starts with VS Code.** To pick up that note after a reload, the extension
+  activates at startup. It does nothing else (no CLI runs, no polling) until
+  you open the dashboard.
 - **Transcript content is internal to Claude Code.** Titles and history
   folders are best effort and can disappear after a Claude Code update; the
   default name or session ID is shown instead. Default names are recognised by

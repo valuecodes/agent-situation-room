@@ -38,7 +38,7 @@ type HostMessage = { type: "state"; state: DashboardState };
 
 type KeyedAction =
   | "open"
-  | "openFolder"
+  | "addFolder"
   | "markCompleted"
   | "reopen"
   | "pin"
@@ -53,7 +53,7 @@ type WebviewMessage =
 
 const KEYED_ACTIONS = new Set<string>([
   "open",
-  "openFolder",
+  "addFolder",
   "markCompleted",
   "reopen",
   "pin",

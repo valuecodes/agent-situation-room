@@ -44,6 +44,10 @@ type AdapterSnapshot = {
   error?: string;
 };
 
+/**
+ * `chat`: open it now. `folder`: its folder must be added to this window
+ * first. `none`: it cannot be opened (`reason` says why).
+ */
 type OpenCheck =
   | { kind: "chat" }
   | { kind: "folder"; reason: string }
@@ -56,7 +60,6 @@ type AgentAdapter = {
   listSessions: (remembered: RememberedSession[]) => Promise<AdapterSnapshot>;
   canOpen: (session: AgentSession) => OpenCheck;
   open: (session: AgentSession) => Promise<void>;
-  openFolder: (session: AgentSession) => Promise<void>;
   /**
    * Optional: calls `onActivity` when the provider likely changed state, so
    * the dashboard refreshes right away instead of waiting for the next poll.

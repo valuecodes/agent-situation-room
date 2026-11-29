@@ -1,9 +1,9 @@
 import { isSamePath } from "~/core/paths";
 
 /**
- * "Open this chat once its folder is open", left by **Open Project** for the
- * new window, where this extension picks it up on startup. Lives in shared
- * extension state for a short time only.
+ * "Open this chat once its folder is in the window", left by **Add to
+ * Window** and picked up after the folders change or the window reloads.
+ * Lives in extension state for a short time only.
  */
 type PendingOpen = {
   providerId: string;
