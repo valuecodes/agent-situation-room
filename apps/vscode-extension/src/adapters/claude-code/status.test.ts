@@ -53,7 +53,11 @@ describe("mapClaudeStatus", () => {
     expect(mapClaudeStatus(entry({ state: "working" })).status).toBe(
       "in-progress"
     );
-    expect(mapClaudeStatus(entry({ state: "done" })).status).toBe("completed");
+    // Finished background work waits for review; only the user settles it.
+    expect(mapClaudeStatus(entry({ state: "done" }))).toStrictEqual({
+      status: "idle",
+      detail: "Background task finished",
+    });
     expect(mapClaudeStatus(entry({ state: "failed" }))).toStrictEqual({
       status: "unknown",
       detail: "State: failed",

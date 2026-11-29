@@ -3,7 +3,8 @@ import type { AgentSession } from "~/core/types";
 /**
  * What a conversation needs from you, used for the recap tiles and the
  * filter. `attention` is the inbox: waiting on a permission or an answer,
- * finished and ready for review, or live in a state we cannot read.
+ * finished and ready for review, stopped, or in a state we cannot read.
+ * `completed` is only what the user marked complete.
  */
 type Bucket = "attention" | "running" | "snoozed" | "completed";
 
@@ -19,7 +20,10 @@ const SECTION_OF_BUCKET: Record<Bucket, Section> = {
   completed: "settled",
 };
 
-const bucketOf = (session: AgentSession, snoozed: boolean): Bucket => {
+const bucketOf = (
+  session: Pick<AgentSession, "status">,
+  snoozed: boolean
+): Bucket => {
   if (snoozed) {
     return "snoozed";
   }
@@ -29,16 +33,15 @@ const bucketOf = (session: AgentSession, snoozed: boolean): Bucket => {
     }
     case "permission":
     case "question":
-    case "idle": {
+    case "idle":
+    case "unknown": {
+      // Includes sessions that stopped running without being settled: they
+      // stay yours to review until you mark them complete.
       return "attention";
     }
     case "completed": {
+      // Only the user settles a conversation (Complete).
       return "completed";
-    }
-    case "unknown": {
-      // A live session in a state we cannot read deserves a look; an ended
-      // one is finished work.
-      return session.live ? "attention" : "completed";
     }
     default: {
       return session.status satisfies never;

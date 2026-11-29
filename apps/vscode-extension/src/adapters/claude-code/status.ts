@@ -53,7 +53,8 @@ const mapClaudeStatus = (entry: AgentsEntry): MappedStatus => {
       });
     }
     case "done": {
-      return { status: "completed" };
+      // Finished work waits for your review; only you settle it.
+      return { status: "idle", detail: "Background task finished" };
     }
     case undefined: {
       return { status: "unknown" };

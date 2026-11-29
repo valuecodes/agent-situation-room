@@ -18,13 +18,13 @@ those; click it again to show everything. Next to it, filter by project.
 
 Conversations are grouped into sections, top to bottom:
 
-| Section     | What is in it                                                                                     |
-| ----------- | ------------------------------------------------------------------------------------------------- |
-| **Pinned**  | Conversations you pinned, whatever their state.                                                   |
-| **Active**  | Your inbox: waiting for approval, waiting for an answer, or finished and ready for review.        |
-| **Working** | Agents working right now.                                                                         |
-| **Snoozed** | Conversations you postponed. They come back when the snooze ends, or as soon as they ask for you. |
-| **Settled** | Finished work: completed, or no longer running. Collapsed by default.                             |
+| Section     | What is in it                                                                                                                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Pinned**  | Conversations you pinned, whatever their state.                                                                                                                                            |
+| **Active**  | Your inbox: waiting for approval, waiting for an answer, finished and ready for review, or stopped running without being settled (including recent conversations from transcript history). |
+| **Working** | Agents working right now.                                                                                                                                                                  |
+| **Snoozed** | Conversations you postponed. They come back when the snooze ends, or as soon as they ask for you.                                                                                          |
+| **Settled** | Only what you marked **Complete**. Collapsed by default.                                                                                                                                   |
 
 Within a section, the most recent activity comes first, so when an agent
 finishes or asks for something it moves from **Working** to the top of
@@ -37,9 +37,9 @@ Each conversation has a status:
 | ----------------------- | -------------------------------------------------------------------------------------------------------- |
 | Permission required     | The session is waiting on a permission prompt.                                                           |
 | Question asked          | The session is waiting for your input, or a background session is blocked on you.                        |
-| Idle / ready for review | The session is running and its turn has finished.                                                        |
+| Idle / ready for review | The session's turn has finished, or a background task finished.                                          |
 | In progress             | Claude is working.                                                                                       |
-| Completed               | You marked it completed, or a background session finished.                                               |
+| Completed               | You marked it completed. Nothing is completed automatically.                                             |
 | Unknown                 | No reliable status: the process is not running, live status is unavailable, or a reason is unrecognised. |
 
 Actions on each conversation:
@@ -118,7 +118,8 @@ shows them instead of the default name. A name you set yourself (`/rename` or
 `claude -n`) is kept.
 
 `history.enabled` also lists transcripts modified within `historyDays`, so
-conversations it never saw running show up too (as **Unknown**).
+conversations it never saw running show up too (as **Unknown**, in **Active**
+until you mark them **Complete**), so none are missed.
 
 For both, it reads at most the first and last 16 KB of a transcript, with at
 most 1 MB of new reads per refresh, and re-reads a file only when it has
@@ -157,9 +158,10 @@ an Extension Development Host. Manual checks:
 ## Limitations
 
 - **Status needs a running process.** `claude agents` reports status only for
-  live sessions. Ended conversations show **Unknown** (or **Completed** if you
-  marked them), and appear only if the extension saw them running or within
-  `historyDays` while `history.enabled` is on.
+  live sessions. Ended conversations show **Unknown** and stay in **Active**
+  until you mark them **Complete**. They appear if the extension saw them
+  running, or (with `history.enabled`) if their transcript changed within
+  `historyDays`; after that they drop off the list.
 - **Question vs. permission** comes from the `waitingFor` text. Values other
   than permission or input/question show as **Unknown** with the raw reason in
   the tooltip.

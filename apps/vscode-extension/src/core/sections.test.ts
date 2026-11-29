@@ -25,12 +25,15 @@ describe("sections", () => {
     );
   });
 
-  it("separates running and finished work", () => {
+  it("keeps stopped conversations in the inbox until settled", () => {
+    expect(bucketOf(session({ status: "unknown", live: false }), false)).toBe(
+      "attention"
+    );
+  });
+
+  it("settles only what the user marked complete", () => {
     expect(bucketOf(session({ status: "in-progress" }), false)).toBe("running");
     expect(bucketOf(session({ status: "completed" }), false)).toBe("completed");
-    expect(bucketOf(session({ status: "unknown", live: false }), false)).toBe(
-      "completed"
-    );
   });
 
   it("lets a snooze win over the status", () => {
