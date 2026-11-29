@@ -181,6 +181,26 @@ select {
   font-weight: 600;
 }
 
+/* Urgency by shape, not color: a filled dot when Claude is blocked on you
+   or working, a hollow ring when nothing needs you right now. */
+.status-idle .dot,
+.status-unknown .dot,
+.status-completed .dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--group-color);
+}
+
+.status-idle .status,
+.status-unknown .status,
+.status-completed .status {
+  font-weight: normal;
+}
+
+.status-permission .status,
+.status-question .status {
+  font-weight: 700;
+}
+
 .title {
   margin-top: 2px;
   overflow: hidden;
