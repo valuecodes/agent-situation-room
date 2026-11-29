@@ -61,10 +61,12 @@ Only documented Claude Code interfaces are used:
 - **Live status:** `claude agents --json --all` (Agent View, see
   [code.claude.com/docs/en/agent-view](https://code.claude.com/docs/en/agent-view)).
   It lists running sessions, including those in the VS Code extension, with
-  `status` (`busy` / `waiting` / `idle`) and `waitingFor`. It runs every 15
-  seconds while the dashboard is visible and immediately when it is shown
-  again. While it is hidden it does not run, unless `pollWhenHidden` is on
-  (then every 30 seconds).
+  `status` (`busy` / `waiting` / `idle`) and `waitingFor`. It runs within
+  about two seconds whenever a transcript file changes (Claude Code writes to
+  it when a reply finishes, a prompt or question appears, or a tool runs; the
+  extension only watches for the change, it does not read the file for this),
+  when the dashboard is shown, and every 15 seconds as a fallback. While the
+  dashboard is hidden it does not run, unless `pollWhenHidden` is on.
 - **Open Chat:** the Claude Code extension's URI handler
   `vscode://anthropic.claude-code/open?session=<id>`
   ([docs](https://code.claude.com/docs/en/vs-code)). It focuses the tab if the
@@ -172,8 +174,10 @@ an Extension Development Host. Manual checks:
   default name or session ID is shown instead. Default names are recognised by
   their `folder-xx` shape, so a name you chose that looks exactly like that is
   replaced too.
-- **Polling, not push.** Statuses lag by up to the refresh interval, and each
-  refresh runs the `claude` CLI (about a second).
+- **Near real time, not instant.** Updates follow transcript changes, at most
+  one refresh every two seconds, and each refresh runs the `claude` CLI (about
+  a second). A state change that writes nothing to the transcript shows up at
+  the next 15-second fallback refresh.
 - **`CLAUDE_CONFIG_DIR`** is read from the VS Code extension host's
   environment. If Claude Code runs with a different value, set it for VS Code
   too.

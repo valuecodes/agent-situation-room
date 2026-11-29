@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import * as vscode from "vscode";
 
 import { runAgentsCli } from "~/adapters/claude-code/agents-cli";
@@ -88,9 +89,39 @@ const openFolder = async (session: AgentSession) => {
   });
 };
 
-const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
-  const transcripts = createTranscriptReader({ configDir: resolveConfigDir() });
+/**
+ * Claude Code appends to a session's transcript whenever its state moves
+ * (a reply finishes, a permission prompt or question appears, a tool runs).
+ * Watching those files, for change events only, lets the dashboard refresh
+ * right away. Nothing is read here.
+ */
+const watchTranscripts = (configDir: string, onActivity: () => void) => {
+  const watcher = vscode.workspace.createFileSystemWatcher(
+    new vscode.RelativePattern(
+      vscode.Uri.file(join(configDir, "projects")),
+      "*/*.jsonl"
+    )
+  );
+  const subscriptions = [
+    watcher,
+    watcher.onDidCreate(onActivity),
+    watcher.onDidChange(onActivity),
+    watcher.onDidDelete(onActivity),
+  ];
   return {
+    dispose: () => {
+      for (const subscription of subscriptions) {
+        subscription.dispose();
+      }
+    },
+  };
+};
+
+const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
+  const configDir = resolveConfigDir();
+  const transcripts = createTranscriptReader({ configDir });
+  return {
+    watch: (onActivity) => watchTranscripts(configDir, onActivity),
     id: PROVIDER_ID,
     displayName: "Claude Code",
     listSessions: (remembered) => {

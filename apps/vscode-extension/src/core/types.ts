@@ -57,6 +57,11 @@ type AgentAdapter = {
   canOpen: (session: AgentSession) => OpenCheck;
   open: (session: AgentSession) => Promise<void>;
   openFolder: (session: AgentSession) => Promise<void>;
+  /**
+   * Optional: calls `onActivity` when the provider likely changed state, so
+   * the dashboard refreshes right away instead of waiting for the next poll.
+   */
+  watch?: (onActivity: () => void) => { dispose: () => void };
 };
 
 export type {

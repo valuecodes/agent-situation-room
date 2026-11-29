@@ -61,10 +61,25 @@ const activate = (context: vscode.ExtensionContext) => {
     dashboard.update();
   });
 
+  // Agent activity refreshes within about two seconds (throttled), so the
+  // regular interval is only a fallback. Hidden views follow `pollWhenHidden`.
+  const onActivity = () => {
+    if (
+      dashboard.exists() &&
+      (dashboard.isVisible() || readSettings().pollWhenHidden)
+    ) {
+      poller.soon();
+    }
+  };
+  const watchers = adapters.flatMap((adapter) =>
+    adapter.watch === undefined ? [] : [adapter.watch(onActivity)]
+  );
+
   context.subscriptions.push(
     output,
     { dispose: () => poller.dispose() },
     { dispose: () => storeListener.dispose() },
+    ...watchers,
     vscode.window.registerWebviewViewProvider(VIEW_ID, dashboard.provider),
     vscode.commands.registerCommand("agentSituationRoom.refresh", () => {
       poller.kick();
