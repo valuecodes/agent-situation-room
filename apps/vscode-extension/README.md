@@ -14,7 +14,10 @@ for others later.
 
 At the top, four recap tiles count conversations that **need attention**, are
 **running**, are **snoozed** or are **completed**. Click a tile to show only
-those; click it again to show everything. Next to it, filter by project.
+those; click it again to show everything. Below them, the project filter
+defaults to **Current project** (this window's folder); pick **All projects**
+or a single project instead. The tiles count the chosen projects, while the
+activity bar badge counts conversations needing attention in every project.
 
 Conversations are grouped into sections, top to bottom:
 

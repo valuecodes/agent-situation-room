@@ -1,3 +1,4 @@
+import { recapOf } from "~/core/sections";
 import type { Section } from "~/core/sections";
 import { isKeyedAction } from "~/view/messages";
 import type {
@@ -9,6 +10,8 @@ import { el, option } from "~/webview/dom";
 import {
   ALL,
   BUCKETS,
+  CURRENT,
+  filterByProject,
   filterRows,
   groupRows,
   projectName,
@@ -18,7 +21,11 @@ import {
 import type { Filters } from "~/webview/format";
 import { renderRow } from "~/webview/row";
 
-type SavedState = Filters & { collapsed: Section[] };
+type SavedState = {
+  projectFilter: string;
+  bucket: string;
+  collapsed: Section[];
+};
 
 type VsCodeApi = {
   postMessage: (message: WebviewMessage) => void;
@@ -35,7 +42,11 @@ const collapsed = new Set<Section>(saved.collapsed);
 let state: DashboardState | undefined;
 
 const save = () => {
-  api.setState({ ...filters, collapsed: [...collapsed] });
+  api.setState({
+    projectFilter: filters.project,
+    bucket: filters.bucket,
+    collapsed: [...collapsed],
+  });
 };
 
 // Skeleton built once, so open dropdowns survive state updates.
@@ -59,28 +70,48 @@ const tiles = BUCKETS.map(({ bucket, label }) => {
   return { bucket, tile, count };
 });
 
+// Tiles count the chosen project(s), so they match the list below.
 const renderRecap = (current: DashboardState) => {
+  const counts = recapOf(
+    filterByProject(current.rows, filters.project, current.currentProject).map(
+      (row) => row.bucket
+    )
+  );
   for (const { bucket, tile, count } of tiles) {
-    count.textContent = String(current.recap[bucket]);
+    count.textContent = String(counts[bucket]);
     const pressed = filters.bucket === bucket;
     tile.setAttribute("aria-pressed", String(pressed));
     tile.title = pressed ? "Show all" : "Show only these";
   }
 };
 
-const syncProjectOptions = (rows: SessionRow[]) => {
+const syncProjectOptions = (
+  rows: SessionRow[],
+  currentProject: string | undefined
+) => {
   const options = projectOptions(rows);
-  const wanted = JSON.stringify(options);
+  const wanted = JSON.stringify([currentProject, options]);
   if (projectSelect.dataset.options !== wanted) {
     projectSelect.replaceChildren(
+      ...(currentProject === undefined
+        ? []
+        : [
+            option(CURRENT, `Current project (${projectName(currentProject)})`),
+          ]),
       option(ALL, "All projects"),
       ...options.map(([value, label]) => option(value, label))
     );
     projectSelect.dataset.options = wanted;
   }
+  // Without a folder in this window, "current" falls back to all projects.
+  if (filters.project === CURRENT && currentProject === undefined) {
+    projectSelect.value = ALL;
+    return;
+  }
   // Keep a saved project selectable even when it has no sessions right now.
   if (
     filters.project !== ALL &&
+    filters.project !== CURRENT &&
     !options.some(([v]) => v === filters.project)
   ) {
     projectSelect.append(option(filters.project, projectName(filters.project)));
@@ -118,12 +149,15 @@ const render = () => {
     sections.replaceChildren(el("p", "empty", "Loading conversations…"));
     return;
   }
-  syncProjectOptions(state.rows);
+  syncProjectOptions(state.rows, state.currentProject);
   renderRecap(state);
   errorBox.replaceChildren(
     ...state.errors.map((error) => el("div", "error", error))
   );
-  renderSections(filterRows(state.rows, filters), Date.now());
+  renderSections(
+    filterRows(state.rows, filters, state.currentProject),
+    Date.now()
+  );
 };
 
 const setFilters = (next: Filters) => {
@@ -195,7 +229,7 @@ globalThis.addEventListener("message", (event: MessageEvent<unknown>) => {
   }
   const next = data.state;
   state = next;
-  const content = JSON.stringify([next.rows, next.recap, next.errors]);
+  const content = JSON.stringify([next.rows, next.currentProject, next.errors]);
   if (content !== lastContent) {
     lastContent = content;
     render();

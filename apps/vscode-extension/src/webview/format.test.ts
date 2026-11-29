@@ -76,12 +76,20 @@ describe("format helpers", () => {
       row({ key: "c", projectPath: "/w/a", bucket: "completed" }),
       row({ key: "d", bucket: "attention" }),
     ];
-    const keys = (project: string, bucket: string) =>
-      filterRows(rows, { project, bucket }).map((r) => r.key);
+    const keys = (project: string, bucket: string, current?: string) =>
+      filterRows(rows, { project, bucket }, current).map((r) => r.key);
     expect(keys("all", "all")).toStrictEqual(["a", "b", "c", "d"]);
     expect(keys("/w/a", "all")).toStrictEqual(["a", "c"]);
     expect(keys("all", "attention")).toStrictEqual(["a", "d"]);
     expect(keys("none", "attention")).toStrictEqual(["d"]);
+    // "current" is this window's folder, and all projects without one.
+    expect(keys("current", "all", "/w/b/")).toStrictEqual(["b"]);
+    expect(keys("current", "all", undefined)).toStrictEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+    ]);
   });
 
   it("groups rows into sections in order, skipping empty ones", () => {
@@ -106,12 +114,12 @@ describe("format helpers", () => {
 
   it("restores saved view state and rejects invalid values", () => {
     expect(readViewState(undefined)).toStrictEqual({
-      filters: { project: "all", bucket: "all" },
+      filters: { project: "current", bucket: "all" },
       collapsed: ["settled"],
     });
     expect(
       readViewState({
-        project: "/w/a",
+        projectFilter: "/w/a",
         bucket: "running",
         collapsed: ["active", "bogus"],
       })
@@ -120,10 +128,14 @@ describe("format helpers", () => {
       collapsed: ["active"],
     });
     expect(
-      readViewState({ project: 4, bucket: "bogus", collapsed: "x" })
+      readViewState({ projectFilter: 4, bucket: "bogus", collapsed: "x" })
     ).toStrictEqual({
-      filters: { project: "all", bucket: "all" },
+      filters: { project: "current", bucket: "all" },
       collapsed: ["settled"],
     });
+  });
+
+  it("ignores the project saved by older versions, so current applies", () => {
+    expect(readViewState({ project: "all" }).filters.project).toBe("current");
   });
 });

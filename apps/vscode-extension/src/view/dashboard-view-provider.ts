@@ -111,6 +111,7 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
     return {
       rows,
       recap: recapOf(rows.map((row) => row.bucket)),
+      currentProject: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
       errors: snapshot.errors,
       updatedAt: snapshot.updatedAt,
     };

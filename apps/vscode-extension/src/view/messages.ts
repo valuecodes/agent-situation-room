@@ -29,7 +29,10 @@ type SessionRow = {
 
 type DashboardState = {
   rows: SessionRow[];
+  /** Counts over all projects (the badge); the tiles count the filtered ones. */
   recap: Recap;
+  /** This window's first folder, for the "Current project" filter. */
+  currentProject?: string;
   errors: string[];
   updatedAt: number;
 };

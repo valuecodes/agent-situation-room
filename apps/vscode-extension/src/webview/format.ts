@@ -5,6 +5,7 @@ import type { SessionRow } from "~/view/messages";
 type Filters = { project: string; bucket: string };
 
 const ALL = "all";
+const CURRENT = "current";
 const NO_PROJECT = "none";
 
 const STATUS_LABELS: Record<SessionStatus, string> = {
@@ -79,12 +80,36 @@ const projectOptions = (rows: SessionRow[]): [string, string][] => {
   return [...byValue].toSorted((a, b) => a[1].localeCompare(b[1]));
 };
 
-const filterRows = (rows: SessionRow[], filters: Filters): SessionRow[] =>
-  rows.filter(
-    (row) =>
-      (filters.project === ALL ||
-        (row.projectPath ?? NO_PROJECT) === filters.project) &&
-      (filters.bucket === ALL || row.bucket === filters.bucket)
+const withoutTrailingSlash = (path: string) => path.replace(/[\\/]+$/, "");
+
+/**
+ * Rows of the chosen project. `current` means this window's first folder;
+ * without one it falls back to all projects.
+ */
+const filterByProject = (
+  rows: SessionRow[],
+  project: string,
+  currentProject: string | undefined
+): SessionRow[] => {
+  const wanted = project === CURRENT ? currentProject : project;
+  if (project === ALL || wanted === undefined) {
+    return rows;
+  }
+  return rows.filter((row) =>
+    wanted === NO_PROJECT
+      ? row.projectPath === undefined
+      : row.projectPath !== undefined &&
+        withoutTrailingSlash(row.projectPath) === withoutTrailingSlash(wanted)
+  );
+};
+
+const filterRows = (
+  rows: SessionRow[],
+  filters: Filters,
+  currentProject: string | undefined
+): SessionRow[] =>
+  filterByProject(rows, filters.project, currentProject).filter(
+    (row) => filters.bucket === ALL || row.bucket === filters.bucket
   );
 
 /**
@@ -106,13 +131,21 @@ const groupRows = (
     return { ...info, rows: inSection };
   }).filter((group) => group.rows.length > 0);
 
-/** Restores saved view state, falling back to defaults for anything invalid. */
+/**
+ * Restores saved view state, falling back to defaults for anything invalid.
+ * The project choice is saved as `projectFilter`; older saved state (with
+ * `project`) is ignored so the new default, the current project, applies.
+ */
 const readViewState = (
   value: unknown
 ): { filters: Filters; collapsed: Section[] } => {
   const saved =
     typeof value === "object" && value !== null
-      ? (value as { project?: unknown; bucket?: unknown; collapsed?: unknown })
+      ? (value as {
+          projectFilter?: unknown;
+          bucket?: unknown;
+          collapsed?: unknown;
+        })
       : {};
   const bucket =
     typeof saved.bucket === "string" &&
@@ -126,7 +159,8 @@ const readViewState = (
     : (["settled"] satisfies Section[]);
   return {
     filters: {
-      project: typeof saved.project === "string" ? saved.project : ALL,
+      project:
+        typeof saved.projectFilter === "string" ? saved.projectFilter : CURRENT,
       bucket,
     },
     collapsed,
@@ -137,6 +171,8 @@ export type { Filters };
 export {
   ALL,
   BUCKETS,
+  CURRENT,
+  filterByProject,
   filterRows,
   formatRelative,
   formatUntil,
