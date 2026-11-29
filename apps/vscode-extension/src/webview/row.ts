@@ -52,7 +52,8 @@ const renderActions = (row: SessionRow) => {
 };
 
 const renderRow = (row: SessionRow, now: number) => {
-  const item = el("li", `session status-${row.status}`);
+  // Colored by group, like its tile and section (see dashboard.css).
+  const item = el("li", `session group-${row.bucket}`);
   const head = el("div", "head");
   const badge = el("span", "status", STATUS_LABELS[row.status]);
   badge.title = row.statusDetail ?? STATUS_LABELS[row.status];

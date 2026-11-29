@@ -75,20 +75,26 @@ select {
   color: inherit;
 }
 
-.tile-attention .count {
-  color: var(--vscode-charts-orange);
+/* One color per group, shared by its tile, its section badge and its rows'
+   status dots. */
+.group-attention {
+  --group-color: var(--vscode-charts-orange);
 }
 
-.tile-running .count {
-  color: var(--vscode-charts-green);
+.group-running {
+  --group-color: var(--vscode-charts-green);
 }
 
-.tile-snoozed .count {
-  color: var(--vscode-charts-purple);
+.group-snoozed {
+  --group-color: var(--vscode-charts-purple);
 }
 
-.tile-completed .count {
-  color: var(--vscode-descriptionForeground);
+.group-completed {
+  --group-color: var(--vscode-descriptionForeground);
+}
+
+.tile .count {
+  color: var(--group-color);
 }
 
 /* Sections */
@@ -127,9 +133,9 @@ select {
 
 .section-count {
   padding: 0 6px;
+  border: 1px solid currentcolor;
   border-radius: 8px;
-  color: var(--vscode-badge-foreground);
-  background: var(--vscode-badge-background);
+  color: var(--group-color, var(--vscode-descriptionForeground));
   font-weight: normal;
   letter-spacing: normal;
 }
@@ -167,11 +173,11 @@ select {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--status-color);
+  background: var(--group-color);
 }
 
 .status {
-  color: var(--status-color);
+  color: var(--group-color);
   font-weight: 600;
 }
 
@@ -240,28 +246,4 @@ select:focus-visible {
 .empty {
   padding: 12px 0;
   color: var(--vscode-descriptionForeground);
-}
-
-.status-permission {
-  --status-color: var(--vscode-charts-red);
-}
-
-.status-question {
-  --status-color: var(--vscode-charts-orange);
-}
-
-.status-idle {
-  --status-color: var(--vscode-charts-blue);
-}
-
-.status-in-progress {
-  --status-color: var(--vscode-charts-green);
-}
-
-.status-completed {
-  --status-color: var(--vscode-disabledForeground);
-}
-
-.status-unknown {
-  --status-color: var(--vscode-descriptionForeground);
 }

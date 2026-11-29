@@ -61,7 +61,7 @@ const sections = el("div", "sections");
 app.append(recap, toolbar, errorBox, sections);
 
 const tiles = BUCKETS.map(({ bucket, label }) => {
-  const tile = el("button", `tile tile-${bucket}`);
+  const tile = el("button", `tile group-${bucket}`);
   tile.type = "button";
   tile.dataset.bucket = bucket;
   const count = el("span", "count", "–");
@@ -127,7 +127,11 @@ const renderSections = (rows: SessionRow[], now: number) => {
       const details = el("details", `section section-${group.section}`);
       details.open = !collapsed.has(group.section);
       details.dataset.section = group.section;
-      const summary = el("summary");
+      // The header takes its group's color, like the matching tile.
+      const summary = el(
+        "summary",
+        group.bucket === undefined ? undefined : `group-${group.bucket}`
+      );
       summary.title = group.hint;
       summary.append(
         el("span", "section-label", group.label),

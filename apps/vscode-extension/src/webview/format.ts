@@ -25,17 +25,41 @@ const BUCKETS: { bucket: Bucket; label: string }[] = [
   { bucket: "completed", label: "Done" },
 ];
 
+type SectionInfo = {
+  section: Section;
+  label: string;
+  hint: string;
+  /** The recap tile it matches, for its color; Pinned mixes groups. */
+  bucket?: Bucket;
+};
+
 /** Sections, top to bottom. */
-const SECTIONS: { section: Section; label: string; hint: string }[] = [
+const SECTIONS: SectionInfo[] = [
   { section: "pinned", label: "Pinned", hint: "Kept on top" },
   {
     section: "active",
     label: "Active",
     hint: "Waiting for you: approval, an answer or a review",
+    bucket: "attention",
   },
-  { section: "working", label: "Working", hint: "Agents working right now" },
-  { section: "snoozed", label: "Snoozed", hint: "Postponed for now" },
-  { section: "done", label: "Done", hint: "What you marked as done" },
+  {
+    section: "working",
+    label: "Working",
+    hint: "Agents working right now",
+    bucket: "running",
+  },
+  {
+    section: "snoozed",
+    label: "Snoozed",
+    hint: "Postponed for now",
+    bucket: "snoozed",
+  },
+  {
+    section: "done",
+    label: "Done",
+    hint: "What you marked as done",
+    bucket: "completed",
+  },
 ];
 
 const formatRelative = (ms: number | undefined, now: number): string => {
@@ -120,7 +144,7 @@ const filterRows = (
  */
 const groupRows = (
   rows: SessionRow[]
-): { section: Section; label: string; hint: string; rows: SessionRow[] }[] =>
+): (SectionInfo & { rows: SessionRow[] })[] =>
   SECTIONS.map((info) => {
     const inSection = rows.filter((row) => row.section === info.section);
     if (info.section === "pinned") {
