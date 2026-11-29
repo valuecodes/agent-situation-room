@@ -8,7 +8,11 @@ import {
   createDashboardViewProvider,
   VIEW_ID,
 } from "~/view/dashboard-view-provider";
-import { leavePendingOpen, resumePendingOpen } from "~/view/open-handoff";
+import {
+  leavePendingOpen,
+  resumePendingOpen,
+  watchPendingOpen,
+} from "~/view/open-handoff";
 
 const HIDDEN_POLL_MS = 30_000;
 
@@ -63,10 +67,25 @@ const activate = (context: vscode.ExtensionContext) => {
       leavePendingOpen(context.globalStorageUri, session, log),
   });
 
-  // A chat left for this window by Open Project in another one.
-  resumePendingOpen(context.globalStorageUri, adapters, log).catch(() => {
-    output.warn("Open Project: could not open the chat in this window.");
-  });
+  // A chat left for this window by Open Project in another one: checked at
+  // startup (a new window), when a note appears and when this window gains
+  // focus (an already open window). One check at a time.
+  let resuming = false;
+  const resumePending = () => {
+    if (resuming) {
+      return;
+    }
+    resuming = true;
+    resumePendingOpen(context.globalStorageUri, adapters, log)
+      .catch(() => {
+        output.warn("Open Project: could not open the chat in this window.");
+      })
+      .finally(() => {
+        resuming = false;
+      });
+  };
+  resumePending();
+  const noteWatcher = watchPendingOpen(context.globalStorageUri, resumePending);
 
   const storeListener = store.onChange(() => {
     dashboard.update();
@@ -91,6 +110,12 @@ const activate = (context: vscode.ExtensionContext) => {
     { dispose: () => poller.dispose() },
     { dispose: () => storeListener.dispose() },
     ...watchers,
+    noteWatcher,
+    vscode.window.onDidChangeWindowState((state) => {
+      if (state.focused) {
+        resumePending();
+      }
+    }),
     vscode.window.registerWebviewViewProvider(VIEW_ID, dashboard.provider),
     vscode.commands.registerCommand("agentSituationRoom.refresh", () => {
       poller.kick();

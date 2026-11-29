@@ -169,15 +169,13 @@ an Extension Development Host. Manual checks:
   Claude Code URI handler resumes sessions from the folder open in VS Code and
   starts a fresh conversation for anything else. In a multi-root window only
   the first folder counts (tested: a session from another folder opened as a
-  new, empty chat). Other folders get **Open Project** instead. That opens the
-  folder in a new window and opens the chat there once the window has
-  started: the extension writes a small note file in its storage folder
-  (valid for 2 minutes) that the new window picks up. If the folder is
-  already open in another window, VS Code switches to it and the chat is not
-  opened; use **Open Chat** there. A session without a transcript yet (no
-  message sent) cannot be opened, and says so. The URI goes to the focused VS
-  Code window.
-- **Starts with VS Code.** To pick up that note, the extension activates in
+  new, empty chat). Other folders get **Open Project** instead: it opens the
+  folder's window (or switches to it if it is already open) and the chat
+  opens there. To get the chat across, the extension writes a small note file
+  in its storage folder (valid for 2 minutes); every window watches for it,
+  and the one with that folder opens the chat once it has focus. A session
+  without a transcript yet (no message sent) cannot be opened, and says so.
+- **Starts with VS Code.** To watch for that note, the extension activates in
   every window at startup. It does nothing else there (no CLI runs, no
   polling) until you open the dashboard.
 - **Transcript content is internal to Claude Code.** Titles and history

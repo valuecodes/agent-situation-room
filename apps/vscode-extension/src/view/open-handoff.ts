@@ -63,14 +63,21 @@ const resumePendingOpen = async (
   if (pending === undefined) {
     return;
   }
-  const folders = (vscode.workspace.workspaceFolders ?? []).map(
-    (folder) => folder.uri.fsPath
-  );
+  // Chats resume only from a window's first folder (see canOpen).
+  const primary = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const folders = primary === undefined ? [] : [primary];
   const decision = decidePendingOpen(pending, folders, Date.now());
-  log(`Open Project: note found in this window, ${decision}.`);
   if (decision === "keep") {
     return;
   }
+  // The Claude Code URI goes to the focused window, and the note is written
+  // just before VS Code switches windows: wait until this one has focus
+  // (this runs again when it gains focus).
+  if (decision === "open" && !vscode.window.state.focused) {
+    log("Open Project: note is for this window, waiting for focus.");
+    return;
+  }
+  log(`Open Project: note is for this window, ${decision}.`);
   // Consume before opening, so no other window opens it too.
   await vscode.workspace.fs.delete(noteUri(storage)).then(undefined, () => {
     log("Open Project: could not remove the note.");
@@ -99,4 +106,35 @@ const resumePendingOpen = async (
   }
 };
 
-export { leavePendingOpen, resumePendingOpen };
+/**
+ * Also hands over to a window that is already open: when Open Project
+ * targets a folder open elsewhere, VS Code only switches to that window, so
+ * every window watches for the note and the matching one opens the chat.
+ */
+const watchPendingOpen = (
+  storage: vscode.Uri,
+  onNote: () => void
+): { dispose: () => void } => {
+  // The folder must exist to be watched; failures only cost this shortcut.
+  vscode.workspace.fs.createDirectory(storage).then(undefined, () => undefined);
+  const watcher = vscode.workspace.createFileSystemWatcher(
+    new vscode.RelativePattern(storage, "pending-open.json"),
+    false,
+    false,
+    true
+  );
+  const subscriptions = [
+    watcher,
+    watcher.onDidCreate(onNote),
+    watcher.onDidChange(onNote),
+  ];
+  return {
+    dispose: () => {
+      for (const subscription of subscriptions) {
+        subscription.dispose();
+      }
+    },
+  };
+};
+
+export { leavePendingOpen, resumePendingOpen, watchPendingOpen };
