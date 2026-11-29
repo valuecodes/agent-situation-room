@@ -1,0 +1,124 @@
+{
+  "name": "agent-situation-room",
+  "displayName": "Agent Situation Room",
+  "description": "A local dashboard of your coding agent conversations (Claude Code first): status, project and last activity, with a jump back to the native chat.",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "local",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./dist/extension.cjs",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "The Claude CLI path is read from user settings only, never from an untrusted workspace.",
+      "restrictedConfigurations": [
+        "agentSituationRoom.claudePath"
+      ]
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "agentSituationRoom",
+          "title": "Agent Situation Room",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "agentSituationRoom": [
+        {
+          "type": "webview",
+          "id": "agentSituationRoom.dashboard",
+          "name": "Conversations"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "agentSituationRoom.refresh",
+        "title": "Refresh",
+        "category": "Agent Situation Room",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "agentSituationRoom.show",
+        "title": "Show Dashboard",
+        "category": "Agent Situation Room"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "agentSituationRoom.refresh",
+          "when": "view == agentSituationRoom.dashboard",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Agent Situation Room",
+      "properties": {
+        "agentSituationRoom.claudePath": {
+          "type": "string",
+          "default": "claude",
+          "scope": "machine",
+          "markdownDescription": "Path to the `claude` CLI used to run `claude agents --json`. User (machine) setting only: values in workspace settings are ignored."
+        },
+        "agentSituationRoom.pollIntervalSeconds": {
+          "type": "number",
+          "default": 5,
+          "minimum": 2,
+          "maximum": 300,
+          "description": "How often to refresh statuses while the dashboard is visible."
+        },
+        "agentSituationRoom.pollWhenHidden": {
+          "type": "boolean",
+          "default": true,
+          "description": "Keep refreshing every 30 seconds while the dashboard is hidden, so the attention badge stays current."
+        },
+        "agentSituationRoom.historyDays": {
+          "type": "number",
+          "default": 7,
+          "minimum": 1,
+          "maximum": 90,
+          "description": "How long ended conversations stay listed."
+        },
+        "agentSituationRoom.history.enabled": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Also list recent conversations found in Claude Code transcript files (`~/.claude/projects`). Reads a small part of each file to find its title and project. The transcript format is internal to Claude Code, so titles may be missing. Off by default."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.config.ts",
+    "dev": "node esbuild.config.ts --watch",
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/webview/tsconfig.json && tsc -p tsconfig.node.json",
+    "test": "vitest run",
+    "package": "pnpm build && node stage-vsix.ts && cd dist/vsix && vsce package --no-dependencies --allow-missing-repository -o ../agent-situation-room.vsix",
+    "clean": "rm -rf .turbo node_modules .cache dist"
+  },
+  "devDependencies": {
+    "@repo/typescript": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/vscode": "catalog:",
+    "@vscode/vsce": "catalog:",
+    "esbuild": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

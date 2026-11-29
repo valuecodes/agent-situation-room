@@ -1,0 +1,127 @@
+import * as vscode from "vscode";
+
+import { runAgentsCli } from "~/adapters/claude-code/agents-cli";
+import {
+  collectClaudeSessions,
+  PROVIDER_ID,
+} from "~/adapters/claude-code/claude-code-sessions";
+import {
+  createTranscriptReader,
+  resolveConfigDir,
+} from "~/adapters/claude-code/transcripts";
+import { isSamePath } from "~/core/paths";
+import type { AgentAdapter, AgentSession, OpenCheck } from "~/core/types";
+
+type AdapterSettings = () => { historyEnabled: boolean; historyDays: number };
+
+const CLAUDE_EXTENSION_ID = "anthropic.claude-code";
+const DAY_MS = 86_400_000;
+
+/**
+ * The CLI path comes from user (machine) settings only. Workspace values are
+ * ignored even if present, so a cloned repository cannot choose what runs.
+ */
+const readClaudePath = (): string => {
+  const inspected = vscode.workspace
+    .getConfiguration("agentSituationRoom")
+    .inspect<string>("claudePath");
+  const value = inspected?.globalValue ?? inspected?.defaultValue;
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim()
+    : "claude";
+};
+
+const canOpen = (session: AgentSession): OpenCheck => {
+  if (vscode.extensions.getExtension(CLAUDE_EXTENSION_ID) === undefined) {
+    return {
+      kind: "none",
+      reason: "The Claude Code extension is not installed in this window.",
+    };
+  }
+  if (session.sessionId === undefined) {
+    return {
+      kind: "none",
+      reason: "Claude Code has not reported a session ID yet.",
+    };
+  }
+  if (!session.resumable) {
+    return {
+      kind: "none",
+      reason: "No transcript found: opening would start a new conversation.",
+    };
+  }
+  const { projectPath } = session;
+  if (projectPath === undefined) {
+    return { kind: "none", reason: "The project folder is unknown." };
+  }
+  const folders = vscode.workspace.workspaceFolders ?? [];
+  if (folders.some((folder) => isSamePath(folder.uri.fsPath, projectPath))) {
+    return { kind: "chat" };
+  }
+  return {
+    kind: "folder",
+    reason:
+      "This conversation belongs to another folder. Open that folder, then use Open Chat there.",
+  };
+};
+
+/** Documented handler: focuses the tab if open, otherwise resumes it. */
+const open = async (session: AgentSession) => {
+  if (session.sessionId === undefined) {
+    return;
+  }
+  const uri = vscode.Uri.from({
+    scheme: vscode.env.uriScheme,
+    authority: CLAUDE_EXTENSION_ID,
+    path: "/open",
+    query: `session=${encodeURIComponent(session.sessionId)}`,
+  });
+  await vscode.env.openExternal(uri);
+};
+
+const openFolder = async (session: AgentSession) => {
+  const { projectPath } = session;
+  if (projectPath === undefined) {
+    return;
+  }
+  // Keep the current window's scheme and authority (e.g. a Remote SSH host).
+  const base = vscode.workspace.workspaceFolders?.[0]?.uri;
+  if (base === undefined && vscode.env.remoteName !== undefined) {
+    void vscode.window.showInformationMessage(
+      `Open ${projectPath} on the remote host to continue this conversation.`
+    );
+    return;
+  }
+  const local = vscode.Uri.file(projectPath);
+  const target = base === undefined ? local : base.with({ path: local.path });
+  await vscode.commands.executeCommand("vscode.openFolder", target, {
+    forceNewWindow: true,
+  });
+};
+
+const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
+  const transcripts = createTranscriptReader({ configDir: resolveConfigDir() });
+  return {
+    id: PROVIDER_ID,
+    displayName: "Claude Code",
+    listSessions: (remembered) => {
+      const { historyEnabled, historyDays } = settings();
+      return collectClaudeSessions(
+        {
+          runCli: () => runAgentsCli(readClaudePath()),
+          transcripts,
+          history: {
+            enabled: historyEnabled,
+            sinceMs: Date.now() - historyDays * DAY_MS,
+          },
+        },
+        remembered
+      );
+    },
+    canOpen,
+    open,
+    openFolder,
+  };
+};
+
+export { createClaudeCodeAdapter };

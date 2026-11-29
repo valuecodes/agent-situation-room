@@ -1,0 +1,135 @@
+# Agent Situation Room
+
+A local VS Code dashboard for your coding agent conversations. It lists every
+Claude Code conversation it can find, with its project, last activity and
+status, and an **Open Chat** button that jumps back to the native Claude Code
+chat tab.
+
+It is a situation room, not a replacement: questions, permission prompts and
+all coding work stay in the original Claude Code chat. Claude Code is the
+first supported agent; the adapter interface (`src/core/types.ts`) leaves room
+for others later.
+
+## What it shows
+
+| Status                  | Meaning                                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------------------------------------- |
+| Permission required     | The session is waiting on a permission prompt.                                                           |
+| Question asked          | The session is waiting for your input, or a background session is blocked on you.                        |
+| Idle / ready for review | The session is running and its turn has finished.                                                        |
+| In progress             | Claude is working.                                                                                       |
+| Completed               | You marked it completed, or a background session finished.                                               |
+| Unknown                 | No reliable status: the process is not running, live status is unavailable, or a reason is unrecognised. |
+
+Sessions that need you are sorted first, and the activity bar icon shows a
+badge with their count. Filter by project or status at the top of the view.
+
+**Complete** marks a conversation as done; **Reopen** clears the mark. A
+completed conversation reopens by itself when it is running and shows new
+activity after you marked it.
+
+## How it works
+
+Only documented Claude Code interfaces are used:
+
+- **Live status:** `claude agents --json --all` (Agent View, see
+  [code.claude.com/docs/en/agent-view](https://code.claude.com/docs/en/agent-view)).
+  It lists running sessions, including those in the VS Code extension, with
+  `status` (`busy` / `waiting` / `idle`) and `waitingFor`. It runs every 5
+  seconds while the dashboard is visible and every 30 seconds while it is
+  hidden.
+- **Open Chat:** the Claude Code extension's URI handler
+  `vscode://anthropic.claude-code/open?session=<id>`
+  ([docs](https://code.claude.com/docs/en/vs-code)). It focuses the tab if the
+  conversation is open, otherwise resumes it.
+- **Last activity:** the modification time of the session's transcript at its
+  documented path, `~/.claude/projects/<project>/<session-id>.jsonl`. Only
+  `stat` is used; the file is not read.
+
+The extension stores only two things, in VS Code's extension state on this
+machine: your completion marks, and the ID, name, folder and last-seen time of
+sessions it has seen running (kept for `historyDays`). There are no network
+connections, no telemetry and no hooks, and it never reads Claude Code
+settings or credentials, or changes them.
+
+## Install
+
+Requirements: VS Code 1.100+, the Claude Code extension, and the `claude` CLI
+(a version with `claude agents`, e.g. 2.1.318+) on the extension host's PATH.
+
+```bash
+pnpm install
+pnpm --filter agent-situation-room package
+code --install-extension apps/vscode-extension/dist/agent-situation-room.vsix
+```
+
+Reload VS Code and open **Agent Situation Room** from the activity bar.
+
+In a Remote SSH (or WSL) window, run `code --install-extension` from that
+window's terminal so it installs on the remote host, next to `claude` and
+`~/.claude`.
+
+## Settings
+
+| Setting                                  | Default  | Notes                                                                                               |
+| ---------------------------------------- | -------- | --------------------------------------------------------------------------------------------------- |
+| `agentSituationRoom.claudePath`          | `claude` | User (machine) setting only. Workspace values are ignored, so a repository cannot choose what runs. |
+| `agentSituationRoom.pollIntervalSeconds` | `5`      | Refresh interval while visible (2–300).                                                             |
+| `agentSituationRoom.pollWhenHidden`      | `true`   | Refresh every 30 s while hidden so the badge stays current.                                         |
+| `agentSituationRoom.historyDays`         | `7`      | How long ended conversations stay listed.                                                           |
+| `agentSituationRoom.history.enabled`     | `false`  | Also list recent conversations from transcript files (see below).                                   |
+
+With `history.enabled`, the extension also lists transcripts modified within
+`historyDays`, so conversations it never saw running show up too. For each one
+it reads at most the first and last 16 KB, with at most 1 MB of new reads per
+refresh, to find a title and project folder. It skips symbolic links and never
+reads outside `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`).
+
+## Develop and test
+
+```bash
+pnpm --filter agent-situation-room build      # bundle to dist/
+pnpm --filter agent-situation-room dev        # rebuild on change
+pnpm --filter agent-situation-room test       # Vitest unit tests
+pnpm --filter agent-situation-room typecheck
+```
+
+Press **F5** with the **Run Agent Situation Room** launch configuration to open
+an Extension Development Host. Manual checks:
+
+1. Send a prompt in a Claude Code chat: the row shows **In progress**, then
+   **Idle / ready for review**.
+2. Ask for a command that needs approval: **Permission required** and a badge.
+3. Have Claude ask you a question: **Question asked**.
+4. **Open Chat** focuses an open tab and resumes a closed one.
+5. **Complete**, then send a new prompt: the row reopens.
+6. A session from another folder shows **Open Project**.
+7. Set `claudePath` to a bad path in user settings: a warning appears and rows
+   show **Unknown**.
+
+## Limitations
+
+- **Status needs a running process.** `claude agents` reports status only for
+  live sessions. Ended conversations show **Unknown** (or **Completed** if you
+  marked them), and appear only if the extension saw them running or
+  `history.enabled` is on.
+- **Question vs. permission** comes from the `waitingFor` text. Values other
+  than permission or input/question show as **Unknown** with the raw reason in
+  the tooltip.
+- **Open Chat works only for sessions of the current window's folder.** The
+  Claude Code URI handler resumes sessions from the folder open in VS Code and
+  starts a fresh conversation for anything else, so other folders get **Open
+  Project** (a new window) instead. A session without a transcript yet (no
+  message sent) cannot be opened either. The URI goes to the focused VS Code
+  window.
+- **Transcript content is internal to Claude Code.** History titles and folders
+  are best effort and can disappear after a Claude Code update; the session ID
+  is shown instead.
+- **Polling, not push.** Statuses lag by up to the refresh interval, and each
+  refresh runs the `claude` CLI (about a second).
+- **`CLAUDE_CONFIG_DIR`** is read from the VS Code extension host's
+  environment. If Claude Code runs with a different value, set it for VS Code
+  too.
+- **Remote SSH** is designed for (the extension runs on the remote host) but not
+  yet tested end to end.
+- The `.vsix` is unsigned and meant for local installation only.

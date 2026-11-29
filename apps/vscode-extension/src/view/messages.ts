@@ -1,0 +1,77 @@
+import type { SessionStatus } from "~/core/types";
+
+// Messages between the extension host and the dashboard webview. The webview
+// only ever sends a session key; the host resolves it against its own list.
+
+type OpenAction = "chat" | "folder" | "none";
+
+type SessionRow = {
+  key: string;
+  provider: string;
+  title: string;
+  projectPath?: string;
+  lastActivity?: number;
+  status: SessionStatus;
+  statusDetail?: string;
+  live: boolean;
+  /** Completed because the user marked it (so it can be reopened). */
+  manuallyCompleted: boolean;
+  open: OpenAction;
+  openReason?: string;
+};
+
+type DashboardState = {
+  rows: SessionRow[];
+  errors: string[];
+  updatedAt: number;
+};
+
+type HostMessage = { type: "state"; state: DashboardState };
+
+type KeyedAction = "open" | "openFolder" | "markCompleted" | "reopen";
+
+type WebviewMessage =
+  | { type: KeyedAction; key: string }
+  | { type: "refresh" }
+  | { type: "ready" };
+
+const KEYED_ACTIONS = new Set<string>([
+  "open",
+  "openFolder",
+  "markCompleted",
+  "reopen",
+]);
+const MAX_KEY_LENGTH = 200;
+
+const isKeyedAction = (value: string): value is KeyedAction =>
+  KEYED_ACTIONS.has(value);
+
+/** Validates an inbound webview message; anything unexpected is dropped. */
+const parseWebviewMessage = (value: unknown): WebviewMessage | undefined => {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const { type, key } = value as { type?: unknown; key?: unknown };
+  if (type === "refresh" || type === "ready") {
+    return { type };
+  }
+  if (
+    typeof type === "string" &&
+    isKeyedAction(type) &&
+    typeof key === "string" &&
+    key.length > 0 &&
+    key.length <= MAX_KEY_LENGTH
+  ) {
+    return { type, key };
+  }
+  return undefined;
+};
+
+export type {
+  DashboardState,
+  HostMessage,
+  KeyedAction,
+  SessionRow,
+  WebviewMessage,
+};
+export { isKeyedAction, parseWebviewMessage };

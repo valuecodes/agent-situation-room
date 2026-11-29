@@ -1,0 +1,7 @@
+{
+  // The esbuild and Vitest configs and the .vsix staging script run in Node
+  // and are checked separately from `src/`. oxlint's type-aware rules also
+  // resolve them through this file.
+  "extends": "@repo/typescript/node.json",
+  "include": ["*.config.ts", "stage-vsix.ts"]
+}
