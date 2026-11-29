@@ -45,6 +45,7 @@ const fakeAdapter = (snapshot: () => AdapterSnapshot) => {
     },
     canOpen: () => ({ kind: "chat" }),
     open: () => Promise.resolve(),
+    openFolder: () => Promise.resolve(),
   };
   return { adapter, calls };
 };

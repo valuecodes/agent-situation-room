@@ -20,8 +20,8 @@ describe("parseWebviewMessage", () => {
 
   it("drops only the key, never passing extra fields such as paths", () => {
     expect(
-      parseWebviewMessage({ type: "addFolder", key: "k", path: "/etc" })
-    ).toStrictEqual({ type: "addFolder", key: "k" });
+      parseWebviewMessage({ type: "openFolder", key: "k", path: "/etc" })
+    ).toStrictEqual({ type: "openFolder", key: "k" });
   });
 
   it("rejects unknown types and bad keys", () => {

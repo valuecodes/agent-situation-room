@@ -25,7 +25,7 @@ const renderActions = (row: SessionRow) => {
   if (row.open === "chat") {
     actions.append(button("Open Chat", "open", row));
   } else if (row.open === "folder") {
-    const node = button("Add to Window", "addFolder", row);
+    const node = button("Open Project", "openFolder", row);
     node.title = row.openReason ?? "";
     actions.append(node);
   } else if (row.openReason !== undefined) {

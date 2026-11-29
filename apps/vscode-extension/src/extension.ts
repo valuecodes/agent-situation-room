@@ -8,7 +8,7 @@ import {
   createDashboardViewProvider,
   VIEW_ID,
 } from "~/view/dashboard-view-provider";
-import { addToWindowAndOpen, resumePendingOpen } from "~/view/open-handoff";
+import { leavePendingOpen, resumePendingOpen } from "~/view/open-handoff";
 
 const HIDDEN_POLL_MS = 30_000;
 
@@ -17,9 +17,6 @@ const activate = (context: vscode.ExtensionContext) => {
   const output = vscode.window.createOutputChannel("Agent Situation Room", {
     log: true,
   });
-  const log = (message: string) => {
-    output.info(message);
-  };
   const adapters = [createClaudeCodeAdapter(readSettings)];
   const store = createSessionStore({
     adapters,
@@ -59,18 +56,14 @@ const activate = (context: vscode.ExtensionContext) => {
     refresh: () => {
       poller.kick();
     },
-    addToWindow: (session) =>
-      addToWindowAndOpen(context.globalState, session, log),
+    beforeOpenFolder: (session) =>
+      leavePendingOpen(context.globalState, session),
   });
 
-  // A chat left by Add to Window: opened once its folder is in this window,
-  // either right after the folders change or after the window reloads.
-  const resumePending = () => {
-    resumePendingOpen(context.globalState, adapters, log).catch(() => {
-      output.warn("Could not open the chat after adding its folder.");
-    });
-  };
-  resumePending();
+  // A chat left for this window by Open Project in another one.
+  resumePendingOpen(context.globalState, adapters).catch(() => {
+    output.warn("Could not open the chat handed over by Open Project.");
+  });
 
   const storeListener = store.onChange(() => {
     dashboard.update();
@@ -111,7 +104,6 @@ const activate = (context: vscode.ExtensionContext) => {
     // Claude Code extension being installed.
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       dashboard.update();
-      resumePending();
     }),
     vscode.extensions.onDidChange(() => {
       dashboard.update();
