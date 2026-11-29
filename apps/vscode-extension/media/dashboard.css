@@ -75,8 +75,8 @@ select {
   color: inherit;
 }
 
-/* One color per group, shared by its tile, its section badge and its rows'
-   status dots. */
+/* One color per group, shared by its recap tile and its section badge.
+   Rows use their status color instead (below). */
 .group-attention {
   --group-color: var(--vscode-charts-orange);
 }
@@ -168,26 +168,49 @@ select {
   font-size: 0.85em;
 }
 
+/* Rows show their own status (tiles and section headers show the group):
+   colors ranked by urgency, plus a shape that does not rely on color. */
+.status-permission {
+  --status-color: var(--vscode-charts-red);
+}
+
+.status-question {
+  --status-color: var(--vscode-charts-orange);
+}
+
+.status-idle {
+  --status-color: var(--vscode-charts-blue);
+}
+
+.status-in-progress {
+  --status-color: var(--vscode-charts-green);
+}
+
+.status-completed,
+.status-unknown {
+  --status-color: var(--vscode-descriptionForeground);
+}
+
 .dot {
   flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--group-color);
+  background: var(--status-color);
 }
 
 .status {
-  color: var(--group-color);
+  color: var(--status-color);
   font-weight: 600;
 }
 
-/* Urgency by shape, not color: a filled dot when Claude is blocked on you
-   or working, a hollow ring when nothing needs you right now. */
+/* A filled dot when Claude is blocked on you or working, a hollow ring when
+   nothing needs you right now. */
 .status-idle .dot,
 .status-unknown .dot,
 .status-completed .dot {
   background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--group-color);
+  box-shadow: inset 0 0 0 1.5px var(--status-color);
 }
 
 .status-idle .status,

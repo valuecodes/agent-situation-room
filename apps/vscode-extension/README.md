@@ -34,11 +34,12 @@ finishes or asks for something it moves from **Working** to the top of
 **Active**. The activity bar badge counts **Active** (kept current while the
 view is hidden only with `pollWhenHidden`).
 
-Colors follow the group: orange for Active, green for Working, purple for
-Snoozed and gray for Done, on the tile, the section and each row. The dot's
-shape shows urgency: filled when Claude is blocked on you (permission,
-question) or working, a hollow ring when nothing needs you right now (ready
-for review, unknown, done).
+Tiles and section headers show the group: orange for Active, green for
+Working, purple for Snoozed and gray for Done. Each row shows its own status,
+by urgency: red for permission, orange for a question, blue for ready for
+review, green for working, gray for done or unknown. The dot's shape does not
+rely on color: filled when Claude is blocked on you or working, a hollow ring
+when nothing needs you right now.
 
 Each conversation has a status:
 
