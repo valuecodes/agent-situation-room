@@ -192,10 +192,20 @@ list.addEventListener("click", (event) => {
   api.postMessage({ type: action, key });
 });
 
+// Redraw only when something visible changed, so keyboard focus and hover
+// survive the regular polls.
+let lastContent = "";
+
 globalThis.addEventListener("message", (event: MessageEvent<unknown>) => {
   const data = event.data as { type?: unknown; state?: DashboardState } | null;
-  if (data?.type === "state" && data.state !== undefined) {
-    ({ state } = data);
+  if (data?.type !== "state" || data.state === undefined) {
+    return;
+  }
+  const next = data.state;
+  state = next;
+  const content = JSON.stringify([next.rows, next.errors]);
+  if (content !== lastContent) {
+    lastContent = content;
     render();
   }
 });

@@ -58,9 +58,9 @@ Debug with the root **Run Agent Situation Room** launch configuration (F5).
    question. Only documented Claude Code interfaces: `claude agents --json`,
    the `vscode://anthropic.claude-code/open` URI and transcript paths (`stat`
    only, unless the user opts into history).
-2. **`claudePath` is machine-scoped** and read with `inspect()` from global
-   values only. Never read it with `get()`: that would honour workspace
-   settings from an untrusted repository.
+2. **`claudePath` and `history.enabled` are machine-scoped** and read through
+   `userValue()` in `src/settings.ts` (global values only). Never read them
+   with `get()`: that would honour workspace settings from a cloned repository.
 3. **Webview messages carry keys only.** The host resolves every key against
    its own session list; never accept a path or session ID from the webview.
 4. **`@types/vscode` must not be newer than `engines.vscode`**, or `vsce

@@ -3,25 +3,13 @@ import * as vscode from "vscode";
 import { createClaudeCodeAdapter } from "~/adapters/claude-code/claude-code-adapter";
 import { createPoller } from "~/core/poller";
 import { createSessionStore } from "~/core/session-store";
+import { readSettings, SECTION } from "~/settings";
 import {
   createDashboardViewProvider,
   VIEW_ID,
 } from "~/view/dashboard-view-provider";
 
 const HIDDEN_POLL_MS = 30_000;
-
-const clamp = (value: number, min: number, max: number) =>
-  Math.min(max, Math.max(min, Number.isFinite(value) ? value : min));
-
-const readSettings = () => {
-  const config = vscode.workspace.getConfiguration("agentSituationRoom");
-  return {
-    historyEnabled: config.get<boolean>("history.enabled", false),
-    historyDays: clamp(config.get<number>("historyDays", 7), 1, 90),
-    pollSeconds: clamp(config.get<number>("pollIntervalSeconds", 5), 2, 300),
-    pollWhenHidden: config.get<boolean>("pollWhenHidden", true),
-  };
-};
 
 const activate = (context: vscode.ExtensionContext) => {
   // Logs only counts and error kinds, never CLI output or transcript content.
@@ -84,7 +72,7 @@ const activate = (context: vscode.ExtensionContext) => {
       vscode.commands.executeCommand(`${VIEW_ID}.focus`)
     ),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration("agentSituationRoom")) {
+      if (event.affectsConfiguration(SECTION)) {
         poller.kick();
       }
     }),

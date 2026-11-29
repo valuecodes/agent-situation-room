@@ -77,7 +77,7 @@ window's terminal so it installs on the remote host, next to `claude` and
 | `agentSituationRoom.pollIntervalSeconds` | `5`      | Refresh interval while visible (2–300).                                                             |
 | `agentSituationRoom.pollWhenHidden`      | `true`   | Refresh every 30 s while hidden so the badge stays current.                                         |
 | `agentSituationRoom.historyDays`         | `7`      | How long ended conversations stay listed.                                                           |
-| `agentSituationRoom.history.enabled`     | `false`  | Also list recent conversations from transcript files (see below).                                   |
+| `agentSituationRoom.history.enabled`     | `false`  | Also list recent conversations from transcript files (see below). User (machine) setting only.      |
 
 With `history.enabled`, the extension also lists transcripts modified within
 `historyDays`, so conversations it never saw running show up too. For each one

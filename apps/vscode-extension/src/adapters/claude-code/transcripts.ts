@@ -139,6 +139,8 @@ const createTranscriptReader = (options: ReaderOptions) => {
   let index = new Map<string, string>();
   let indexedAt = Number.NEGATIVE_INFINITY;
   let indexing: Promise<void> | undefined;
+  let allFiles: TranscriptFile[] = [];
+  let statedAt = Number.NEGATIVE_INFINITY;
   const metaCache = new Map<
     string,
     { mtimeMs: number; meta: TranscriptMeta }
@@ -224,15 +226,20 @@ const createTranscriptReader = (options: ReaderOptions) => {
     sinceMs: number,
     limit: number
   ): Promise<TranscriptFile[]> => {
-    await ensureIndex();
-    const found: TranscriptFile[] = [];
-    for (const [sessionId, path] of index) {
-      const stats = await plainFile(path);
-      if (stats !== undefined && stats.mtimeMs >= sinceMs) {
-        found.push({ sessionId, path, mtimeMs: stats.mtimeMs });
+    // Stats every indexed file, so it is redone only once per rescan window.
+    if (clock() - statedAt >= rescanMs) {
+      await ensureIndex();
+      const stated: TranscriptFile[] = [];
+      for (const [sessionId, path] of index) {
+        const stats = await plainFile(path);
+        if (stats !== undefined) {
+          stated.push({ sessionId, path, mtimeMs: stats.mtimeMs });
+        }
       }
+      allFiles = stated.toSorted((a, b) => b.mtimeMs - a.mtimeMs);
+      statedAt = clock();
     }
-    return found.toSorted((a, b) => b.mtimeMs - a.mtimeMs).slice(0, limit);
+    return allFiles.filter((file) => file.mtimeMs >= sinceMs).slice(0, limit);
   };
 
   /**

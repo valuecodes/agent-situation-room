@@ -20,9 +20,10 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "The Claude CLI path is read from user settings only, never from an untrusted workspace.",
+      "description": "The Claude CLI path and the transcript history opt-in are read from user settings only, never from a workspace.",
       "restrictedConfigurations": [
-        "agentSituationRoom.claudePath"
+        "agentSituationRoom.claudePath",
+        "agentSituationRoom.history.enabled"
       ]
     },
     "virtualWorkspaces": false
@@ -99,7 +100,8 @@
         "agentSituationRoom.history.enabled": {
           "type": "boolean",
           "default": false,
-          "markdownDescription": "Also list recent conversations found in Claude Code transcript files (`~/.claude/projects`). Reads a small part of each file to find its title and project. The transcript format is internal to Claude Code, so titles may be missing. Off by default."
+          "scope": "machine",
+          "markdownDescription": "Also list recent conversations found in Claude Code transcript files (`~/.claude/projects`). Reads a small part of each file to find its title and project. The transcript format is internal to Claude Code, so titles may be missing. Off by default. User (machine) setting only: values in workspace settings are ignored."
         }
       }
     }

@@ -11,25 +11,13 @@ import {
 } from "~/adapters/claude-code/transcripts";
 import { isSamePath } from "~/core/paths";
 import type { AgentAdapter, AgentSession, OpenCheck } from "~/core/types";
+// User-level only: a cloned repository cannot choose the executable.
+import { readClaudePath } from "~/settings";
 
 type AdapterSettings = () => { historyEnabled: boolean; historyDays: number };
 
 const CLAUDE_EXTENSION_ID = "anthropic.claude-code";
 const DAY_MS = 86_400_000;
-
-/**
- * The CLI path comes from user (machine) settings only. Workspace values are
- * ignored even if present, so a cloned repository cannot choose what runs.
- */
-const readClaudePath = (): string => {
-  const inspected = vscode.workspace
-    .getConfiguration("agentSituationRoom")
-    .inspect<string>("claudePath");
-  const value = inspected?.globalValue ?? inspected?.defaultValue;
-  return typeof value === "string" && value.trim().length > 0
-    ? value.trim()
-    : "claude";
-};
 
 const canOpen = (session: AgentSession): OpenCheck => {
   if (vscode.extensions.getExtension(CLAUDE_EXTENSION_ID) === undefined) {
