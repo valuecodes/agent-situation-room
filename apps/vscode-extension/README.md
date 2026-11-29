@@ -167,10 +167,12 @@ an Extension Development Host. Manual checks:
   the tooltip.
 - **Open Chat works only for sessions of the current window's folder.** The
   Claude Code URI handler resumes sessions from the folder open in VS Code and
-  starts a fresh conversation for anything else, so other folders get **Open
-  Project** instead. That opens the folder in a new window and opens the chat
-  there once the window has started: the extension leaves a note in its own
-  storage (valid for 2 minutes) that the new window picks up. If the folder is
+  starts a fresh conversation for anything else. In a multi-root window only
+  the first folder counts (tested: a session from another folder opened as a
+  new, empty chat). Other folders get **Open Project** instead. That opens the
+  folder in a new window and opens the chat there once the window has
+  started: the extension writes a small note file in its storage folder
+  (valid for 2 minutes) that the new window picks up. If the folder is
   already open in another window, VS Code switches to it and the chat is not
   opened; use **Open Chat** there. A session without a transcript yet (no
   message sent) cannot be opened, and says so. The URI goes to the focused VS

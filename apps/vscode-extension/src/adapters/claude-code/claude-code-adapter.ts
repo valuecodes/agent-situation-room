@@ -44,14 +44,17 @@ const canOpen = (session: AgentSession): OpenCheck => {
   if (projectPath === undefined) {
     return { kind: "none", reason: "The project folder is unknown." };
   }
-  const folders = vscode.workspace.workspaceFolders ?? [];
-  if (folders.some((folder) => isSamePath(folder.uri.fsPath, projectPath))) {
+  // Claude Code resumes sessions "from the folder open in VS Code". Tested in
+  // a multi-root window: only the first folder counts, and a session from
+  // another folder opens as a new, empty chat. So only the first folder.
+  const primary = vscode.workspace.workspaceFolders?.[0];
+  if (primary !== undefined && isSamePath(primary.uri.fsPath, projectPath)) {
     return { kind: "chat" };
   }
   return {
     kind: "folder",
     reason:
-      "This conversation belongs to another folder. Open that folder, then use Open Chat there.",
+      "This conversation belongs to another folder: opens it in its own window, then the chat.",
   };
 };
 

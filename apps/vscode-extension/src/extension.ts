@@ -17,6 +17,9 @@ const activate = (context: vscode.ExtensionContext) => {
   const output = vscode.window.createOutputChannel("Agent Situation Room", {
     log: true,
   });
+  const log = (message: string) => {
+    output.info(message);
+  };
   const adapters = [createClaudeCodeAdapter(readSettings)];
   const store = createSessionStore({
     adapters,
@@ -57,12 +60,12 @@ const activate = (context: vscode.ExtensionContext) => {
       poller.kick();
     },
     beforeOpenFolder: (session) =>
-      leavePendingOpen(context.globalState, session),
+      leavePendingOpen(context.globalStorageUri, session, log),
   });
 
   // A chat left for this window by Open Project in another one.
-  resumePendingOpen(context.globalState, adapters).catch(() => {
-    output.warn("Could not open the chat handed over by Open Project.");
+  resumePendingOpen(context.globalStorageUri, adapters, log).catch(() => {
+    output.warn("Open Project: could not open the chat in this window.");
   });
 
   const storeListener = store.onChange(() => {
