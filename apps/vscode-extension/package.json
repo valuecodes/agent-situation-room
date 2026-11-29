@@ -17,6 +17,9 @@
     "workspace"
   ],
   "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",

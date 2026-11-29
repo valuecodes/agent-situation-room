@@ -168,9 +168,16 @@ an Extension Development Host. Manual checks:
 - **Open Chat works only for sessions of the current window's folder.** The
   Claude Code URI handler resumes sessions from the folder open in VS Code and
   starts a fresh conversation for anything else, so other folders get **Open
-  Project** (a new window) instead. A session without a transcript yet (no
-  message sent) cannot be opened either, and says so. The URI goes to the
-  focused VS Code window.
+  Project** instead. That opens the folder in a new window and opens the chat
+  there once the window has started: the extension leaves a note in its own
+  storage (valid for 2 minutes) that the new window picks up. If the folder is
+  already open in another window, VS Code switches to it and the chat is not
+  opened; use **Open Chat** there. A session without a transcript yet (no
+  message sent) cannot be opened, and says so. The URI goes to the focused VS
+  Code window.
+- **Starts with VS Code.** To pick up that note, the extension activates in
+  every window at startup. It does nothing else there (no CLI runs, no
+  polling) until you open the dashboard.
 - **Transcript content is internal to Claude Code.** Titles and history
   folders are best effort and can disappear after a Claude Code update; the
   default name or session ID is shown instead. Default names are recognised by

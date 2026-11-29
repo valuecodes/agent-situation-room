@@ -8,6 +8,7 @@ import {
   createDashboardViewProvider,
   VIEW_ID,
 } from "~/view/dashboard-view-provider";
+import { leavePendingOpen, resumePendingOpen } from "~/view/open-handoff";
 
 const HIDDEN_POLL_MS = 30_000;
 
@@ -55,6 +56,13 @@ const activate = (context: vscode.ExtensionContext) => {
     refresh: () => {
       poller.kick();
     },
+    beforeOpenFolder: (session) =>
+      leavePendingOpen(context.globalState, session),
+  });
+
+  // A chat left for this window by Open Project in another one.
+  resumePendingOpen(context.globalState, adapters).catch(() => {
+    output.warn("Could not open the chat handed over by Open Project.");
   });
 
   const storeListener = store.onChange(() => {
