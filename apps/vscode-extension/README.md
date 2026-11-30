@@ -29,7 +29,7 @@ Conversations are grouped into sections, top to bottom:
 
 The order is stable, so a row never moves under your cursor when its status
 changes. A new conversation appears at the top; after that it stays where it
-is until you move it. Drag a row by the dotted handle on its left to reorder it within its
+is until you move it. Drag a row by the dotted handle that appears on its left when you hover over it to reorder it within its
 section, or focus the handle and press **Alt+↑** / **Alt+↓**. The order is kept
 across reloads. Reordering is off while a tile filter is on. The activity bar
 badge counts conversations needing attention (kept current while the view is
