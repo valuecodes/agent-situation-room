@@ -145,8 +145,8 @@ conversations it never saw running show up too (as **Unknown**, in **Active**
 until you mark them **Done**), so none are missed.
 
 For both, it looks at a transcript once (small ones whole, larger ones the
-first 64 KB plus up to the last 4 MB, stopping at the first window that holds
-a title), at most 16 new transcripts per refresh, and after that reads only
+first 64 KB plus the last 4 MB), at most 16 new transcripts per refresh, and
+after that reads only
 the lines appended since. A title you set with `/rename` more than 4 MB before
 the end of a very long transcript is missed until it is set again. It keeps
 only the titles, the first prompt and the project folder, in memory, skips

@@ -7,11 +7,7 @@ import type {
   Found,
   TranscriptMeta,
 } from "~/adapters/claude-code/transcript-lines";
-import {
-  foldLines,
-  hasTitle,
-  toMeta,
-} from "~/adapters/claude-code/transcript-lines";
+import { foldLines, toMeta } from "~/adapters/claude-code/transcript-lines";
 
 // Claude Code documents transcripts at
 // `<config dir>/projects/<cwd with non-alphanumerics replaced by '-'>/<session-id>.jsonl`
@@ -22,8 +18,8 @@ import {
 //
 // Claude Code appends its generated `ai-title` after the first reply, often
 // hundreds of KB in, and appends it again as the chat goes on. So a file is
-// read once (small ones whole, large ones head plus a growing tail window),
-// then only the bytes appended since.
+// read once (small ones whole, large ones head plus a 4 MB tail), then only
+// the bytes appended since.
 
 type TranscriptFile = { sessionId: string; path: string; mtimeMs: number };
 
@@ -48,10 +44,11 @@ const UUID_FILE =
 const WHOLE_FILE_BYTES = 1024 * 1024;
 /** The head of a larger file, for its working directory and first prompt. */
 const HEAD_BYTES = 64 * 1024;
-/** Tail windows tried in turn on a larger file until one holds a title. */
-const TAIL_WINDOWS = [256 * 1024, 1024 * 1024, 4 * 1024 * 1024];
+/** The tail of a larger file read on first sight. Claude Code repeats its
+ * `ai-title` every 40-150 KB, so this nearly always holds the latest one. */
+const TAIL_BYTES = 4 * 1024 * 1024;
 /** Growth beyond this is not read as an append but as a fresh look. */
-const MAX_APPEND_BYTES = 4 * 1024 * 1024;
+const MAX_APPEND_BYTES = TAIL_BYTES;
 const MAX_PROJECT_DIRS = 2000;
 const MAX_INDEXED_FILES = 20_000;
 
@@ -113,7 +110,8 @@ const readLines = async (handle: Handle, start: number, end: number) => {
 
 /**
  * A first look: small files whole; larger ones read the head (cwd and first
- * prompt) plus growing tail windows until one holds a title.
+ * prompt) plus the whole tail window, so a custom title anywhere in it still
+ * wins over a later generated one.
  */
 const firstLook = async (
   handle: Handle,
@@ -135,18 +133,12 @@ const firstLook = async (
       firstPrompt: found.firstPrompt ?? fromHead.firstPrompt,
     };
   }
-  let offset = size;
-  for (const window of TAIL_WINDOWS) {
-    const start = Math.max(HEAD_BYTES, size - window);
-    const tail = await readLines(handle, start, size);
-    offset = tail.end;
-    const withTail = foldLines(found, tail.lines);
-    const covered = start === HEAD_BYTES || window === TAIL_WINDOWS.at(-1);
-    if (hasTitle(withTail) || covered) {
-      return { found: withTail, offset };
-    }
-  }
-  return { found, offset };
+  const tail = await readLines(
+    handle,
+    Math.max(HEAD_BYTES, size - TAIL_BYTES),
+    size
+  );
+  return { found: foldLines(found, tail.lines), offset: tail.end };
 };
 
 /** Opens a transcript read-only without following a symlink. */

@@ -70,8 +70,8 @@ describe("transcripts", () => {
       const dir = join(projects, "-work-app");
       await mkdir(dir);
       const path = join(dir, `${ID_A}.jsonl`);
-      // About 3 MB: whole-file reads stop at 1 MB, the title sits ~600 KB
-      // before the end, beyond the first 256 KB tail window.
+      // About 3 MB: beyond a whole-file read (1 MB) and the old 16 KB tail,
+      // with the title ~600 KB before the end and the prompt in the head.
       await writeFile(
         path,
         transcript(
@@ -88,6 +88,25 @@ describe("transcripts", () => {
         firstPrompt: "Speed up titles",
         cwd: "/work/app",
       });
+    });
+
+    it("keeps a custom title behind a later generated one", async () => {
+      const dir = join(projects, "-work-app");
+      await mkdir(dir);
+      const path = join(dir, `${ID_A}.jsonl`);
+      await writeFile(
+        path,
+        transcript(
+          ...filler(1500),
+          { type: "custom-title", customTitle: "Mine" },
+          ...filler(500),
+          { type: "ai-title", aiTitle: "Generated" },
+          ...filler(100)
+        )
+      );
+      const meta = await readTranscriptMeta(path);
+      expect(meta.customTitle).toBe("Mine");
+      expect(meta.generatedTitle).toBe("Generated");
     });
 
     it("reads the title from the tail of a large file", async () => {

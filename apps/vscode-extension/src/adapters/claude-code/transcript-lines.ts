@@ -128,11 +128,6 @@ const foldLines = (found: Found, lines: Iterable<string>): Found => {
   return next;
 };
 
-const hasTitle = (found: Found) =>
-  found.customTitle !== undefined ||
-  found.aiTitle !== undefined ||
-  found.summary !== undefined;
-
 const toMeta = (found: Found): TranscriptMeta => ({
   customTitle: found.customTitle,
   generatedTitle: found.aiTitle ?? found.summary,
@@ -145,4 +140,4 @@ const extractMeta = (lines: string[]): TranscriptMeta =>
   toMeta(foldLines({}, lines));
 
 export type { Found, TranscriptMeta };
-export { extractMeta, foldLines, hasTitle, toMeta };
+export { extractMeta, foldLines, toMeta };
