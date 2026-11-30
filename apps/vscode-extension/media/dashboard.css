@@ -162,7 +162,7 @@ select {
   display: flex;
   gap: 4px;
   margin: 0 -12px;
-  padding: 5px 12px;
+  padding: 9px 12px;
   background: var(--row-background);
   border-bottom: 1px solid
     var(--vscode-widget-border, var(--vscode-panel-border));
@@ -180,6 +180,7 @@ select {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  min-height: 22px;
 }
 
 .session > .body {
@@ -306,6 +307,7 @@ button.title:hover:not(:disabled) {
 .meta {
   display: flex;
   flex-wrap: wrap;
+  margin-top: 3px;
   margin-left: 14px;
   color: var(--vscode-descriptionForeground);
   font-size: 0.85em;
