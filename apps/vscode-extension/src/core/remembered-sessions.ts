@@ -19,11 +19,13 @@ const rememberLive = (
       continue;
     }
     const title = session.rememberTitle ?? session.title;
+    const background = session.background === true ? true : undefined;
     const prior = previous[session.key];
     if (
       prior !== undefined &&
       prior.title === title &&
       prior.projectPath === session.projectPath &&
+      prior.background === background &&
       now - prior.lastSeen < LAST_SEEN_RESOLUTION_MS
     ) {
       continue;
@@ -35,6 +37,7 @@ const rememberLive = (
       title,
       projectPath: session.projectPath,
       lastSeen: now,
+      ...(background === undefined ? {} : { background }),
     };
   }
   return next;
@@ -73,6 +76,7 @@ const parseRemembered = (value: unknown): RememberedSessions => {
         projectPath:
           typeof entry.projectPath === "string" ? entry.projectPath : undefined,
         lastSeen: entry.lastSeen,
+        ...(entry.background === true ? { background: true as const } : {}),
       };
     }
   }

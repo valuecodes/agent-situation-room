@@ -39,6 +39,8 @@ type RememberedSession = {
   title: string;
   projectPath?: string;
   lastSeen: number;
+  /** Last seen as a background session: still one when live status fails. */
+  background?: true;
 };
 
 type AdapterSnapshot = {

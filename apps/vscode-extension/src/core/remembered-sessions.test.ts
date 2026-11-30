@@ -64,6 +64,26 @@ describe("remembered sessions", () => {
     expect(rememberLive(first, [shown], 30_000)).toStrictEqual(first);
   });
 
+  it("remembers that a session runs in the background", () => {
+    const first = rememberLive({}, [{ ...live, background: true }], 1000);
+    expect(first["claude-code:a"]?.background).toBe(true);
+    // Moving back to a tab is a metadata change: rewritten right away.
+    const back = rememberLive(first, [live], 2000);
+    expect(back["claude-code:a"]).not.toHaveProperty("background");
+    expect(parseRemembered(first)["claude-code:a"]?.background).toBe(true);
+    expect(
+      parseRemembered({
+        x: {
+          providerId: "p",
+          sessionId: "s",
+          title: "t",
+          lastSeen: 1,
+          background: "yes",
+        },
+      }).x
+    ).not.toHaveProperty("background");
+  });
+
   it("prunes entries older than the cutoff", () => {
     const stored = rememberLive({}, [live], 1000);
     expect(pruneRemembered(stored, 2000)).toStrictEqual({});

@@ -89,6 +89,8 @@ const fromRemembered = (
   status: "unknown",
   statusDetail: detail,
   live: false,
+  // Kept when live status fails, so it is never opened as a second copy.
+  background: entry.background === true,
 });
 
 /** The best title a transcript offers, or `undefined`. */

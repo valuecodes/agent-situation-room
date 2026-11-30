@@ -145,6 +145,19 @@ describe("collectClaudeSessions", () => {
     expect(failed.sessions[0]?.statusDetail).toBe("Live status unavailable");
   });
 
+  it("keeps a remembered background session marked when the CLI fails", async () => {
+    const { reader } = fakeReader({ [ID_B]: 800 });
+    const snapshot = await collectClaudeSessions(
+      {
+        runCli: cli({ ok: false, error: "CLI missing" }),
+        transcripts: reader,
+        history: { enabled: false, sinceMs: 0 },
+      },
+      [{ ...remembered, background: true }]
+    );
+    expect(snapshot.sessions[0]?.background).toBe(true);
+  });
+
   it("drops a remembered session whose transcript is gone", async () => {
     const { reader } = fakeReader({});
     const snapshot = await collectClaudeSessions(
