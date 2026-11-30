@@ -9,12 +9,15 @@ type SessionStatus =
   | "unknown";
 
 type AgentSession = {
-  /** Stable across polls: `${providerId}:${sessionId}` (or a pid fallback). */
+  /** Stable across polls: `${providerId}:${sessionId}`. */
   key: string;
   providerId: string;
-  /** Provider session ID, when the provider reported one. */
-  sessionId?: string;
+  /** Provider session ID. Only sessions with a transcript are listed. */
+  sessionId: string;
   title: string;
+  /** Set when `title` is conversation content (the first prompt): the
+   * title to store instead, so content never reaches storage. */
+  rememberTitle?: string;
   /** Working directory the session runs in, when known. */
   projectPath?: string;
   /** Unix ms of the last observed activity, when known. */
@@ -24,8 +27,6 @@ type AgentSession = {
   statusDetail?: string;
   /** The provider reports a running process for it right now. */
   live: boolean;
-  /** Opening it would resume this conversation, not start a fresh one. */
-  resumable: boolean;
 };
 
 /** Metadata the core keeps for sessions it has seen live (no content). */

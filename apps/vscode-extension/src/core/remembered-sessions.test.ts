@@ -16,18 +16,13 @@ const live: AgentSession = {
   projectPath: "/work/app",
   status: "idle",
   live: true,
-  resumable: true,
 };
 
 describe("remembered sessions", () => {
-  it("remembers live sessions with an ID, metadata only", () => {
+  it("remembers live sessions, metadata only", () => {
     const result = rememberLive(
       {},
-      [
-        live,
-        { ...live, key: "k2", live: false },
-        { ...live, key: "k3", sessionId: undefined },
-      ],
+      [live, { ...live, key: "k2", live: false }],
       1000
     );
     expect(result).toStrictEqual({
@@ -53,6 +48,20 @@ describe("remembered sessions", () => {
         "claude-code:a"
       ]?.title
     ).toBe("Renamed");
+  });
+
+  it("stores the remember title instead of a prompt shown as the title", () => {
+    const shown = {
+      ...live,
+      title: "Fix the login bug",
+      rememberTitle: "app-3f",
+    };
+    const stored = rememberLive({}, [shown], 1000)["claude-code:a"];
+    expect(stored?.title).toBe("app-3f");
+    expect(JSON.stringify(stored)).not.toContain("login");
+    // Unchanged metadata: no rewrite within the minute.
+    const first = rememberLive({}, [shown], 1000);
+    expect(rememberLive(first, [shown], 30_000)).toStrictEqual(first);
   });
 
   it("prunes entries older than the cutoff", () => {

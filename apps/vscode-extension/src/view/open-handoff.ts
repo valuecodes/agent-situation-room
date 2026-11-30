@@ -24,7 +24,7 @@ const leavePendingOpen = async (
   session: AgentSession,
   log: Log
 ) => {
-  if (session.sessionId === undefined || session.projectPath === undefined) {
+  if (session.projectPath === undefined) {
     return;
   }
   const pending: PendingOpen = {
@@ -94,8 +94,6 @@ const resumePendingOpen = async (
     projectPath: pending.folder,
     status: "unknown",
     live: false,
-    // Only sessions with a transcript get an Open Project button.
-    resumable: true,
   };
   const check = adapter.canOpen(session);
   log(

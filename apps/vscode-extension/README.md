@@ -132,17 +132,26 @@ installs on the remote host, next to `claude` and `~/.claude`.
 `my-app-3f` (folder name plus a short suffix). The titles you see on Claude
 Code's tabs live inside each conversation's transcript. With
 `history.enabled` on (the default), the extension reads them from there and
-shows them instead of the default name. A name you set yourself (`/rename` or
+shows them instead of the default name. Claude Code writes that title only
+after its first reply, so until then the row shows the start of your first
+prompt (shown only, never stored). A name you set yourself (`/rename` or
 `claude -n`) is kept.
+
+A chat appears once its transcript exists, that is after you send the first
+message. An empty chat has nothing to open or title, so it is not listed.
 
 `history.enabled` also lists transcripts modified within `historyDays`, so
 conversations it never saw running show up too (as **Unknown**, in **Active**
 until you mark them **Done**), so none are missed.
 
-For both, it reads at most the first and last 16 KB of a transcript, with at
-most 1 MB of new reads per refresh, and re-reads a file only when it has
-changed. It keeps only a title and project folder, skips symbolic links and
-never reads outside `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`).
+For both, it looks at a transcript once (small ones whole, larger ones the
+first 64 KB plus up to the last 4 MB, stopping at the first window that holds
+a title), at most 16 new transcripts per refresh, and after that reads only
+the lines appended since. A title you set with `/rename` more than 4 MB before
+the end of a very long transcript is missed until it is set again. It keeps
+only the titles, the first prompt and the project folder, in memory, skips
+symbolic links and never reads outside `~/.claude/projects` (or
+`$CLAUDE_CONFIG_DIR/projects`).
 With `history.enabled` off, transcripts are only `stat`ed, never read, and
 you see the default names.
 
@@ -163,8 +172,9 @@ pnpm --filter agent-situation-room typecheck
 Press **F5** with the **Run Agent Situation Room** launch configuration to open
 an Extension Development Host. Manual checks:
 
-1. Send a prompt in a Claude Code chat: the row shows **In progress**, then
-   **Idle / ready for review**.
+1. Open a new Claude Code chat: no row appears. Send a prompt: within a couple
+   of seconds a row titled with the prompt shows **In progress**, then
+   **Idle / ready for review**, and the title switches to Claude Code's own.
 2. Ask for a command that needs approval: **Permission required** and a badge.
 3. Have Claude ask you a question: **Question asked**.
 4. **Open Chat** focuses an open tab and resumes a closed one.
@@ -191,14 +201,13 @@ an Extension Development Host. Manual checks:
   folder's window (or switches to it if it is already open) and the chat
   opens there. To get the chat across, the extension writes a small note file
   in its storage folder (valid for 2 minutes); every window watches for it,
-  and the one with that folder opens the chat once it has focus. A session
-  without a transcript yet (no message sent) cannot be opened, and says so.
+  and the one with that folder opens the chat once it has focus.
 - **Starts with VS Code.** To watch for that note, the extension activates in
   every window at startup. It does nothing else there (no CLI runs, no
   polling) until you open the dashboard.
 - **Transcript content is internal to Claude Code.** Titles and history
   folders are best effort and can disappear after a Claude Code update; the
-  default name or session ID is shown instead. Default names are recognised by
+  first prompt, default name or session ID is shown instead. Default names are recognised by
   their `folder-xx` shape, so a name you chose that looks exactly like that is
   replaced too.
 - **Near real time, not instant.** Updates follow transcript changes, at most

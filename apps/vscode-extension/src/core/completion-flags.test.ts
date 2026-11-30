@@ -11,10 +11,10 @@ import type { AgentSession } from "~/core/types";
 const session = (fields: Partial<AgentSession>): AgentSession => ({
   key: "claude-code:a",
   providerId: "claude-code",
+  sessionId: "a",
   title: "A",
   status: "idle",
   live: true,
-  resumable: true,
   ...fields,
 });
 

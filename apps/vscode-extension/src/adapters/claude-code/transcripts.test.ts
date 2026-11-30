@@ -1,4 +1,5 @@
 import {
+  appendFile,
   mkdir,
   mkdtemp,
   rm,
@@ -13,7 +14,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   createTranscriptReader,
   encodeProjectDir,
-  extractMeta,
   readTranscriptMeta,
   resolveConfigDir,
 } from "~/adapters/claude-code/transcripts";
@@ -31,6 +31,13 @@ const never = (): never => {
 
 const transcript = (...records: object[]) =>
   `${records.map((record) => JSON.stringify(record)).join("\n")}\n`;
+
+/** About 1 KB per record. */
+const filler = (count: number) =>
+  Array.from({ length: count }, () => ({
+    type: "assistant",
+    text: "x".repeat(1000),
+  }));
 
 describe("transcripts", () => {
   beforeEach(async () => {
@@ -58,49 +65,31 @@ describe("transcripts", () => {
     });
   });
 
-  describe("extractMeta", () => {
-    it("separates a custom title from the generated one", () => {
-      const lines = transcript(
-        { type: "user", cwd: "/work/app" },
-        { type: "summary", summary: "Summary" },
-        { type: "ai-title", aiTitle: "Old AI title" },
-        { type: "ai-title", aiTitle: "AI title" },
-        { type: "custom-title", customTitle: "Mine" }
-      ).split("\n");
-      expect(extractMeta(lines)).toStrictEqual({
-        customTitle: "Mine",
-        generatedTitle: "AI title",
+  describe("readTranscriptMeta", () => {
+    it("finds a title in the middle of a large file", async () => {
+      const dir = join(projects, "-work-app");
+      await mkdir(dir);
+      const path = join(dir, `${ID_A}.jsonl`);
+      // About 3 MB: whole-file reads stop at 1 MB, the title sits ~600 KB
+      // before the end, beyond the first 256 KB tail window.
+      await writeFile(
+        path,
+        transcript(
+          { cwd: "/work/app" },
+          { type: "user", message: { content: "Speed up titles" } },
+          ...filler(2400),
+          { type: "ai-title", aiTitle: "Middle title" },
+          ...filler(600)
+        )
+      );
+      expect(await readTranscriptMeta(path)).toStrictEqual({
+        customTitle: undefined,
+        generatedTitle: "Middle title",
+        firstPrompt: "Speed up titles",
         cwd: "/work/app",
       });
     });
 
-    it("falls back to a summary as the generated title", () => {
-      expect(
-        extractMeta(transcript({ type: "summary", summary: "S" }).split("\n"))
-      ).toStrictEqual({
-        customTitle: undefined,
-        generatedTitle: "S",
-        cwd: undefined,
-      });
-    });
-
-    it("ignores corrupt lines and non-object records", () => {
-      expect(
-        extractMeta([
-          "{not json",
-          "[1,2]",
-          '"text"',
-          '{"type":"ai-title","aiTitle":"Ok"}',
-        ])
-      ).toStrictEqual({
-        customTitle: undefined,
-        generatedTitle: "Ok",
-        cwd: undefined,
-      });
-    });
-  });
-
-  describe("readTranscriptMeta", () => {
     it("reads the title from the tail of a large file", async () => {
       const dir = join(projects, "-work-app");
       await mkdir(dir);
@@ -119,6 +108,7 @@ describe("transcripts", () => {
       expect(await readTranscriptMeta(path)).toStrictEqual({
         customTitle: undefined,
         generatedTitle: "Late title",
+        firstPrompt: undefined,
         cwd: "/work/app",
       });
     });
@@ -189,7 +179,7 @@ describe("transcripts", () => {
       expect(await reader.listRecent(0, 1)).toHaveLength(1);
     });
 
-    it("spends the read budget only on uncached files", async () => {
+    it("spends the budget only on first looks", async () => {
       const dir = join(projects, "-work-app");
       await mkdir(dir);
       await writeFile(
@@ -204,15 +194,94 @@ describe("transcripts", () => {
       const [first, second] = await reader.listRecent(0, 10);
       expect(first).toBeDefined();
       expect(second).toBeDefined();
-      const budget = { reads: 1 };
+      const budget = { looks: 1 };
       const firstMeta = await reader.meta(first ?? never(), budget);
       expect(firstMeta.generatedTitle).toMatch(/^[AB]$/);
-      expect(budget.reads).toBe(0);
-      // Cached: no budget needed. Uncached with no budget left: nothing read.
+      expect(budget.looks).toBe(0);
+      // Cached: no budget needed. Unseen with no budget left: nothing read.
       expect(await reader.meta(first ?? never(), budget)).toStrictEqual(
         firstMeta
       );
       expect(await reader.meta(second ?? never(), budget)).toStrictEqual({});
+    });
+
+    it("reads only appended lines, without budget", async () => {
+      const dir = join(projects, "-work-app");
+      await mkdir(dir);
+      const path = join(dir, `${ID_A}.jsonl`);
+      await writeFile(
+        path,
+        transcript(
+          { type: "user", cwd: "/w", message: { content: "Hello there" } },
+          { type: "ai-title", aiTitle: "First" }
+        )
+      );
+      const reader = createTranscriptReader({ configDir });
+      const file = async () =>
+        (await reader.find(ID_A, "/work/app")) ?? never();
+      expect(
+        (await reader.meta(await file(), { looks: 1 })).generatedTitle
+      ).toBe("First");
+      // A partial line is left for later; complete lines are read now.
+      await appendFile(
+        path,
+        `${JSON.stringify({ type: "ai-title", aiTitle: "Second" })}\n{"type":"ai-ti`
+      );
+      await utimes(path, 2000, 2000);
+      const budget = { looks: 0 };
+      expect(await reader.meta(await file(), budget)).toStrictEqual({
+        customTitle: undefined,
+        generatedTitle: "Second",
+        firstPrompt: "Hello there",
+        cwd: "/w",
+      });
+      await appendFile(path, 'tle","aiTitle":"Third"}\n');
+      await utimes(path, 3000, 3000);
+      expect((await reader.meta(await file(), budget)).generatedTitle).toBe(
+        "Third"
+      );
+      expect(budget.looks).toBe(0);
+    });
+
+    it("starts over when the transcript is truncated", async () => {
+      const dir = join(projects, "-work-app");
+      await mkdir(dir);
+      const path = join(dir, `${ID_A}.jsonl`);
+      await writeFile(
+        path,
+        transcript(
+          { type: "ai-title", aiTitle: "Old title with a long name" },
+          { type: "summary", summary: "padding".repeat(20) }
+        )
+      );
+      const reader = createTranscriptReader({ configDir });
+      const file = async () =>
+        (await reader.find(ID_A, "/work/app")) ?? never();
+      await reader.meta(await file(), { looks: 1 });
+      await writeFile(path, transcript({ type: "ai-title", aiTitle: "New" }));
+      await utimes(path, 2000, 2000);
+      // Shrunk: needs a first look, so no budget means the old meta.
+      expect(
+        (await reader.meta(await file(), { looks: 0 })).generatedTitle
+      ).toBe("Old title with a long name");
+      expect(
+        (await reader.meta(await file(), { looks: 1 })).generatedTitle
+      ).toBe("New");
+    });
+
+    it("sees a new hashed-dir transcript after invalidate", async () => {
+      let now = 0;
+      const reader = createTranscriptReader({ configDir, now: () => now });
+      expect(await reader.listRecent(0, 10)).toStrictEqual([]);
+      const dir = join(projects, "-hashed-abc123");
+      await mkdir(dir);
+      await writeFile(join(dir, `${ID_C}.jsonl`), "");
+      now = 1000; // within the rescan window: still cached
+      expect(await reader.find(ID_C, "/elsewhere")).toBeUndefined();
+      expect(await reader.listRecent(0, 10)).toStrictEqual([]);
+      reader.invalidate();
+      expect((await reader.find(ID_C, "/elsewhere"))?.sessionId).toBe(ID_C);
+      expect(await reader.listRecent(0, 10)).toHaveLength(1);
     });
 
     it("returns nothing when the projects dir is missing", async () => {

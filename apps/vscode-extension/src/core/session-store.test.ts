@@ -30,7 +30,6 @@ const session = (fields: Partial<AgentSession>): AgentSession => ({
   title: "A",
   status: "idle",
   live: true,
-  resumable: true,
   ...fields,
 });
 

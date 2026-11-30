@@ -6,7 +6,8 @@ type RememberedSessions = Record<string, RememberedSession>;
 // `lastSeen` only needs minute precision; this keeps storage writes rare.
 const LAST_SEEN_RESOLUTION_MS = 60_000;
 
-/** Records every live session that has a session ID. */
+/** Records every live session. A title that is conversation content (see
+ * `rememberTitle`) is never stored. */
 const rememberLive = (
   previous: RememberedSessions,
   sessions: AgentSession[],
@@ -14,13 +15,14 @@ const rememberLive = (
 ): RememberedSessions => {
   const next: RememberedSessions = { ...previous };
   for (const session of sessions) {
-    if (!session.live || session.sessionId === undefined) {
+    if (!session.live) {
       continue;
     }
+    const title = session.rememberTitle ?? session.title;
     const prior = previous[session.key];
     if (
       prior !== undefined &&
-      prior.title === session.title &&
+      prior.title === title &&
       prior.projectPath === session.projectPath &&
       now - prior.lastSeen < LAST_SEEN_RESOLUTION_MS
     ) {
@@ -30,7 +32,7 @@ const rememberLive = (
       key: session.key,
       providerId: session.providerId,
       sessionId: session.sessionId,
-      title: session.title,
+      title,
       projectPath: session.projectPath,
       lastSeen: now,
     };

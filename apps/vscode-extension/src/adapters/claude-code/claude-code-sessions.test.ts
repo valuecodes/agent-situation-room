@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { CliResult } from "~/adapters/claude-code/agents-cli";
 import { collectClaudeSessions } from "~/adapters/claude-code/claude-code-sessions";
+import type { TranscriptMeta } from "~/adapters/claude-code/transcript-lines";
 import type {
   TranscriptFile,
   TranscriptReader,
@@ -15,12 +16,10 @@ const ID_C = "33333333-3333-4333-8333-333333333333";
 const fakeReader = (
   files: Record<string, number>,
   history: TranscriptFile[] = [],
-  titles: { customTitle?: string; generatedTitle?: string } = {
-    generatedTitle: "From history",
-  }
+  titles: Omit<TranscriptMeta, "cwd"> = { generatedTitle: "From history" }
 ) => {
   const meta = vi.fn<TranscriptReader["meta"]>((_file, budget) => {
-    budget.reads -= 1;
+    budget.looks -= 1;
     return Promise.resolve({ ...titles, cwd: "/work/old" });
   });
   const reader: TranscriptReader = {
@@ -34,6 +33,7 @@ const fakeReader = (
     },
     listRecent: () => Promise.resolve(history),
     meta,
+    invalidate: () => undefined,
   };
   return { reader, meta };
 };
@@ -50,7 +50,7 @@ const remembered: RememberedSession = {
 };
 
 describe("collectClaudeSessions", () => {
-  it("builds live sessions and marks only those with a transcript resumable", async () => {
+  it("lists only live sessions that have a transcript", async () => {
     const { reader } = fakeReader({ [ID_A]: 9000 });
     const snapshot = await collectClaudeSessions(
       {
@@ -64,12 +64,9 @@ describe("collectClaudeSessions", () => {
               status: "busy",
               startedAt: 100,
             },
-            {
-              cwd: "/work/app",
-              sessionId: ID_C,
-              status: "idle",
-              startedAt: 200,
-            },
+            // No message sent yet: no transcript.
+            { cwd: "/work/app", sessionId: ID_C, status: "idle" },
+            // No session ID reported yet.
             { cwd: "/work/app", pid: 7, status: "idle" },
           ],
         }),
@@ -79,26 +76,17 @@ describe("collectClaudeSessions", () => {
       []
     );
     expect(snapshot.error).toBeUndefined();
-    expect(snapshot.sessions).toMatchObject([
+    expect(snapshot.sessions).toStrictEqual([
       {
         key: `claude-code:${ID_A}`,
+        providerId: "claude-code",
+        sessionId: ID_A,
         title: "app-ea",
-        status: "in-progress",
-        live: true,
-        resumable: true,
+        projectPath: "/work/app",
         lastActivity: 9000,
-      },
-      {
-        key: `claude-code:${ID_C}`,
-        title: "Session 33333333",
-        resumable: false,
-        lastActivity: 200,
-      },
-      {
-        key: "claude-code:pid:7",
-        sessionId: undefined,
-        title: "New session",
-        statusDetail: "No session ID reported yet",
+        status: "in-progress",
+        statusDetail: undefined,
+        live: true,
       },
     ]);
   });
@@ -119,7 +107,6 @@ describe("collectClaudeSessions", () => {
         status: "unknown",
         statusDetail: "Not running",
         live: false,
-        resumable: true,
         lastActivity: 800,
       },
     ]);
@@ -131,8 +118,21 @@ describe("collectClaudeSessions", () => {
     expect(failed.sessions[0]?.statusDetail).toBe("Live status unavailable");
   });
 
-  it("prefers the live entry over a remembered one", async () => {
+  it("drops a remembered session whose transcript is gone", async () => {
     const { reader } = fakeReader({});
+    const snapshot = await collectClaudeSessions(
+      {
+        runCli: cli({ ok: true, entries: [] }),
+        transcripts: reader,
+        history: { enabled: false, sinceMs: 0 },
+      },
+      [remembered]
+    );
+    expect(snapshot.sessions).toStrictEqual([]);
+  });
+
+  it("prefers the live entry over a remembered one", async () => {
+    const { reader } = fakeReader({ [ID_B]: 1 });
     const snapshot = await collectClaudeSessions(
       {
         runCli: cli({
@@ -199,12 +199,14 @@ describe("collectClaudeSessions", () => {
     ]);
     // The user-chosen name is kept without reading its transcript.
     expect(meta).toHaveBeenCalledTimes(2);
+    expect(snapshot.sessions.some((s) => "rememberTitle" in s)).toBe(false);
   });
 
   it("prefers a custom transcript title and keeps the name without one", async () => {
     const custom = fakeReader({ [ID_A]: 1 }, [], {
       customTitle: "Mine",
       generatedTitle: "Generated",
+      firstPrompt: "Prompt",
     });
     const entries = [{ cwd: "/work/app", sessionId: ID_A, name: "app-ea" }];
     const options = { history: { enabled: true, sinceMs: 0 } };
@@ -229,7 +231,65 @@ describe("collectClaudeSessions", () => {
     expect(withoutTitle.sessions[0]?.title).toBe("app-ea");
   });
 
-  it("adds history sessions as unknown and resumable when enabled", async () => {
+  it("shows the first prompt until a title exists, but remembers the name", async () => {
+    const entries = [{ cwd: "/work/app", sessionId: ID_A, name: "app-ea" }];
+    const options = { history: { enabled: true, sinceMs: 0 } };
+    const early = fakeReader({ [ID_A]: 1 }, [], {
+      firstPrompt: "Fix the login bug",
+    });
+    const before = await collectClaudeSessions(
+      {
+        ...options,
+        runCli: cli({ ok: true, entries }),
+        transcripts: early.reader,
+      },
+      []
+    );
+    expect(before.sessions[0]).toMatchObject({
+      title: "Fix the login bug",
+      rememberTitle: "app-ea",
+    });
+    const later = fakeReader({ [ID_A]: 2 }, [], {
+      generatedTitle: "Login bug fix",
+      firstPrompt: "Fix the login bug",
+    });
+    const after = await collectClaudeSessions(
+      {
+        ...options,
+        runCli: cli({ ok: true, entries }),
+        transcripts: later.reader,
+      },
+      []
+    );
+    expect(after.sessions[0]?.title).toBe("Login bug fix");
+    expect(after.sessions[0]?.rememberTitle).toBeUndefined();
+  });
+
+  it("upgrades a remembered placeholder but keeps a remembered name", async () => {
+    const { reader } = fakeReader({ [ID_A]: 1, [ID_B]: 1 });
+    const snapshot = await collectClaudeSessions(
+      {
+        runCli: cli({ ok: true, entries: [] }),
+        transcripts: reader,
+        history: { enabled: true, sinceMs: 0 },
+      },
+      [
+        {
+          ...remembered,
+          key: `claude-code:${ID_A}`,
+          sessionId: ID_A,
+          title: "app-ea",
+        },
+        { ...remembered, title: "Billing fix" },
+      ]
+    );
+    expect(snapshot.sessions.map((s) => s.title)).toStrictEqual([
+      "From history",
+      "Billing fix",
+    ]);
+  });
+
+  it("adds history sessions as unknown when enabled", async () => {
     const history = [{ sessionId: ID_C, path: "/t/c.jsonl", mtimeMs: 5 }];
     const { reader, meta } = fakeReader({}, history);
     const snapshot = await collectClaudeSessions(
@@ -247,8 +307,27 @@ describe("collectClaudeSessions", () => {
         title: "From history",
         projectPath: "/work/old",
         status: "unknown",
-        resumable: true,
       },
     ]);
+  });
+
+  it("titles history sessions by first prompt, then by ID", async () => {
+    const history = [{ sessionId: ID_C, path: "/t/c.jsonl", mtimeMs: 5 }];
+    const options = {
+      runCli: cli({ ok: true, entries: [] }),
+      history: { enabled: true, sinceMs: 0 },
+    };
+    const prompt = fakeReader({}, history, { firstPrompt: "Add dark mode" });
+    const withPrompt = await collectClaudeSessions(
+      { ...options, transcripts: prompt.reader },
+      []
+    );
+    expect(withPrompt.sessions[0]?.title).toBe("Add dark mode");
+    const empty = fakeReader({}, history, {});
+    const withNothing = await collectClaudeSessions(
+      { ...options, transcripts: empty.reader },
+      []
+    );
+    expect(withNothing.sessions[0]?.title).toBe("Session 33333333");
   });
 });
