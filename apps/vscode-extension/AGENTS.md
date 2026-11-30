@@ -23,9 +23,13 @@ This directory inherits `/AGENTS.md`. This file lists only additions and overrid
 | Typecheck | `pnpm --filter agent-situation-room typecheck` |
 | Test      | `pnpm --filter agent-situation-room test`      |
 | Package   | `pnpm --filter agent-situation-room package`   |
+| Install   | `pnpm install-extension` (from the root)       |
 | Clean     | `pnpm --filter agent-situation-room clean`     |
 
 Debug with the root **Run Agent Situation Room** launch configuration (F5).
+`pnpm install-extension` packages this tree's code and installs it with
+`code --install-extension --force`, replacing the installed copy; the
+`/install-extension` Claude Code command wraps it for the current worktree.
 
 ---
 

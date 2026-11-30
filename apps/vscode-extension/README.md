@@ -100,15 +100,23 @@ Requirements: VS Code 1.100+, the Claude Code extension, and the `claude` CLI
 
 ```bash
 pnpm install
-pnpm --filter agent-situation-room package
-code --install-extension apps/vscode-extension/dist/agent-situation-room.vsix
+pnpm install-extension
 ```
 
-Reload VS Code and open **Agent Situation Room** from the activity bar.
+`install-extension` builds and packages the `.vsix`
+(`dist/agent-situation-room.vsix`), then runs `code --install-extension --force`,
+so it also replaces an installed copy of the same version. Run **Developer: Reload
+Window** and open **Agent Situation Room** from the activity bar.
 
-In a Remote SSH (or WSL) window, run `code --install-extension` from that
-window's terminal so it installs on the remote host, next to `claude` and
-`~/.claude`.
+Run it from a git worktree to install that worktree's code instead. The install
+replaces the extension in every window on the host, so the last tree installed
+wins. To try a change without replacing the installed copy, use the **Run Agent
+Situation Room** launch configuration (F5). In Claude Code, `/install-extension`
+runs the install for the current worktree and checks that the installed build
+matches.
+
+In a Remote SSH (or WSL) window, run it from that window's terminal so it
+installs on the remote host, next to `claude` and `~/.claude`.
 
 ## Settings
 

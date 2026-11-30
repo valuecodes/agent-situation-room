@@ -231,7 +231,7 @@
     // Named exports only. The `overrides` entry above turns this off for the
     // config files, which Vite and Vitest load through a default export.
     "import/no-default-export": "error",
-    // Declarations first, one export list at the bottom, as in `@repo/logger`.
+    // Declarations first, one export list at the bottom.
     "import/exports-last": "error",
     "import/group-exports": "error",
     "import/first": "error",
@@ -260,7 +260,7 @@
 
     // Barrels built on `export *` hide the public API and defeat
     // tree-shaking. Packages expose modules directly through package.json
-    // `exports` subpaths instead (see `@repo/logger`).
+    // `exports` subpaths instead.
     "oxc/no-barrel-file": ["error", { "threshold": 0 }],
 
     "unicorn/filename-case": ["error", { "case": "kebabCase" }],

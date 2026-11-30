@@ -1,22 +1,21 @@
-# Agentic Monorepo Starter
+# Agent Situation Room
 
-Monorepo template for agent-assisted development: reusable packages, strict TypeScript, CI
-checks, and agent workflows.
+A VS Code extension that shows a local dashboard of your coding agent (Claude Code)
+conversations. See [`apps/vscode-extension/README.md`](apps/vscode-extension/README.md)
+for features, settings and limitations.
 
 ## What's inside
 
-- Vite playground in `apps/playground` (Vite 8, React 19, Tailwind CSS 4)
+- The extension in `apps/vscode-extension` (esbuild-bundled, packaged with `vsce`)
 - Shared tooling: oxlint, oxfmt, Knip, TypeScript 7, Turbo
-- `@repo/logger` — structured JSON logging for Cloud Run / Cloud Logging
 - pnpm catalog for versions, with supply-chain guards: a 14-day release-age wait,
   a trust-downgrade check, and no git/tarball subdependencies
 - Git hooks in `.githooks/`: format, lint and a staged secrets scan before each
   commit; typecheck, test and Knip before each push
-- Claude Code settings in `.claude/`
+- Claude Code settings and the `/install-extension` command in `.claude/`
 
 ```text
-apps/playground        Vite 8 + React 19 sandbox
-packages/logger        pino logger, Cloud Logging shaped JSON
+apps/vscode-extension  Agent Situation Room VS Code extension
 packages/typescript    shared tsconfig presets (base, node, react)
 .github/               CI workflows, composite setup action
 .githooks/             pre-commit and pre-push hooks
@@ -35,14 +34,17 @@ into a directory on PATH such as `~/.local/bin`.
 
 ```bash
 pnpm install
-pnpm dev          # playground at http://localhost:3000
+pnpm install-extension   # build, package and install the extension into VS Code
 ```
 
-`pnpm install` also turns on the git hooks.
+`pnpm install` also turns on the git hooks. After `pnpm install-extension`, run
+**Developer: Reload Window**. Run it from any git worktree to install that worktree's
+code; in Claude Code, `/install-extension` does the same and checks the result.
 
 ## Commands
 
 ```bash
+pnpm dev            # extension watch build
 pnpm lint           # type-aware linting, whole repo in one oxlint process
 pnpm knip           # unused files, exports and dependencies
 pnpm typecheck      # TypeScript 7 (tsc) across the repo

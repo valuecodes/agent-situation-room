@@ -12,14 +12,12 @@ Guidelines for AI agents and contributors working in this Turborepo monorepo.
 
 | Name             | Filter                 | Description                                                                 |
 | ---------------- | ---------------------- | --------------------------------------------------------------------------- |
-| playground       | `playground`           | Vite 8 + React 19 app for experiments, deployable to Cloudflare             |
 | vscode-extension | `agent-situation-room` | Agent Situation Room: VS Code dashboard of coding agent (Claude Code) chats |
 
 ### Packages (`packages/`)
 
 | Name       | Filter             | Description                                                      |
 | ---------- | ------------------ | ---------------------------------------------------------------- |
-| logger     | `@repo/logger`     | pino logger emitting Cloud Logging shaped JSON                   |
 | typescript | `@repo/typescript` | Shared tsconfig presets (`base.json`, `node.json`, `react.json`) |
 
 CI helpers are not workspaces: the composite setup action lives in
@@ -37,7 +35,8 @@ and inside an app use the `~/` alias (`src/*`) to go up the tree.
 
 ```bash
 pnpm install                     # Install all dependencies
-pnpm --filter playground dev     # Vite dev server (port 3000)
+pnpm dev                         # extension watch build
+pnpm install-extension           # package this tree's extension and install it into VS Code
 
 pnpm lint                        # oxlint, one process over the whole repo
 pnpm knip                        # unused files, exports and dependencies
@@ -54,7 +53,7 @@ repo. oxlint is configured by the root `.oxlintrc.json` (including `import/no-cy
 and prints nothing when there are no findings, so silent output means clean. Knip is
 configured by the root `knip.jsonc` and exits 0 when clean. Formatting is oxfmt
 (Prettier-compatible), configured by the root `.oxfmtrc.jsonc`, which also sorts
-imports and Tailwind classes.
+imports.
 
 Nothing formats on edit, and the pre-commit hook only checks formatting: run
 `pnpm format` yourself before committing.
@@ -102,8 +101,7 @@ release shows up right away and is flagged. It never opens PRs or commits.
 current major only; majors stay manual. Those PRs are opened with `GITHUB_TOKEN`, so
 their `pull_request` checks wait until someone with write access clicks **Approve
 workflows to run** in the PR. It needs **Allow GitHub Actions to create and approve
-pull requests** turned on under Settings → Actions → General. Nothing auto-merges. After merging a Node.js or pnpm update, set the Cloudflare `NODE_VERSION`
-or `PNPM_VERSION` build variable to match. The dashboard, updates, secret-scan and workflow-lint callers pin the
+pull requests** turned on under Settings → Actions → General. Nothing auto-merges. The dashboard, updates, secret-scan and workflow-lint callers pin the
 same `valuecodes/maintain-kit` commit, so bump them together.
 
 ---
