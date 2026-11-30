@@ -51,9 +51,31 @@ const renderActions = (row: SessionRow) => {
   return actions;
 };
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** Six dots in two columns, the usual drag handle; follows the text color. */
+const gripIcon = () => {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 8 14");
+  svg.setAttribute("width", "8");
+  svg.setAttribute("height", "14");
+  svg.setAttribute("aria-hidden", "true");
+  for (const cx of [2, 6]) {
+    for (const cy of [2, 7, 12]) {
+      const dot = document.createElementNS(SVG_NS, "circle");
+      dot.setAttribute("cx", String(cx));
+      dot.setAttribute("cy", String(cy));
+      dot.setAttribute("r", "1.25");
+      svg.append(dot);
+    }
+  }
+  return svg;
+};
+
 /** The drag handle; Alt+Up/Down moves the row from the keyboard. */
 const renderGrip = (row: SessionRow) => {
-  const grip = el("button", "grip", "⋮⋮");
+  const grip = el("button", "grip");
+  grip.append(gripIcon());
   grip.type = "button";
   grip.draggable = true;
   grip.dataset.key = row.key;
@@ -72,9 +94,6 @@ const renderRow = (row: SessionRow, now: number, reorderable: boolean) => {
   const badge = el("span", "status", STATUS_LABELS[row.status]);
   badge.title = row.statusDetail ?? STATUS_LABELS[row.status];
   head.append(el("span", "dot"), badge);
-  if (reorderable) {
-    head.append(renderGrip(row));
-  }
   const title = el("div", "title", row.title);
   title.title = `${row.title} (${row.provider})`;
   const meta = el("div", "meta");
@@ -92,7 +111,13 @@ const renderRow = (row: SessionRow, now: number, reorderable: boolean) => {
   if (row.statusDetail !== undefined) {
     meta.append(el("span", undefined, row.statusDetail));
   }
-  item.append(head, title, meta, renderActions(row));
+  // The grip gets its own column on the left, centered on the whole row.
+  const body = el("div", "body");
+  body.append(head, title, meta, renderActions(row));
+  if (reorderable) {
+    item.append(renderGrip(row));
+  }
+  item.append(body);
   return item;
 };
 
