@@ -2,8 +2,7 @@
 
 A local VS Code dashboard for your coding agent conversations. It lists every
 Claude Code conversation it can find, with its project, last activity and
-status, and an **Open Chat** button that jumps back to the native Claude Code
-chat tab.
+status. Click a conversation to jump back to its native Claude Code chat tab.
 
 It is a situation room, not a replacement: questions, permission prompts and
 all coding work stay in the original Claude Code chat. Claude Code is the
@@ -46,16 +45,23 @@ when nothing needs you right now.
 
 Each conversation has a status:
 
-| Status                  | Meaning                                                                                                  |
-| ----------------------- | -------------------------------------------------------------------------------------------------------- |
-| Permission required     | The session is waiting on a permission prompt.                                                           |
-| Question asked          | The session is waiting for your input, or a background session is blocked on you.                        |
-| Idle / ready for review | The session's turn has finished, or a background task finished.                                          |
-| In progress             | Claude is working.                                                                                       |
-| Done                    | You marked it done. Nothing is marked done automatically.                                                |
-| Unknown                 | No reliable status: the process is not running, live status is unavailable, or a reason is unrecognised. |
+| Status              | Meaning                                                                                                  |
+| ------------------- | -------------------------------------------------------------------------------------------------------- |
+| Permission required | The session is waiting on a permission prompt.                                                           |
+| Question asked      | The session is waiting for your input, or a background session is blocked on you.                        |
+| Ready for review    | The session's turn has finished, or a background task finished.                                          |
+| In progress         | Claude is working.                                                                                       |
+| Done                | You marked it done. Nothing is marked done automatically.                                                |
+| Unknown             | No reliable status: the process is not running, live status is unavailable, or a reason is unrecognised. |
 
-Actions on each conversation:
+Each conversation takes two lines: its status dot and title, then its status,
+last activity and details. The project shows only when **All projects** is
+selected, and a conversation whose status is unknown shows why instead (for
+example "Not running").
+
+Click a conversation to open it: **Open Chat**, or **Open Project** for a
+session from another folder. The other actions are icons that appear when you
+hover over or focus a conversation:
 
 - **Done** moves it to the Done section; **Reopen** brings it back. A done
   conversation reopens by itself when it is running and shows new activity
@@ -178,10 +184,10 @@ an Extension Development Host. Manual checks:
 
 1. Open a new Claude Code chat: no row appears. Send a prompt: within a couple
    of seconds a row titled with the prompt shows **In progress**, then
-   **Idle / ready for review**, and the title switches to Claude Code's own.
+   **Ready for review**, and the title switches to Claude Code's own.
 2. Ask for a command that needs approval: **Permission required** and a badge.
 3. Have Claude ask you a question: **Question asked**.
-4. **Open Chat** focuses an open tab and resumes a closed one.
+4. Clicking the row (**Open Chat**) focuses an open tab and resumes a closed one.
 5. **Done**, then send a new prompt: the row reopens.
 6. A session from another folder shows **Open Project**.
 7. Set `claudePath` to a bad path in user settings: a warning appears and rows

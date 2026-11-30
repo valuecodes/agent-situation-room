@@ -11,7 +11,7 @@ const NO_PROJECT = "none";
 const STATUS_LABELS: Record<SessionStatus, string> = {
   permission: "Permission required",
   question: "Question asked",
-  idle: "Idle / ready for review",
+  idle: "Ready for review",
   "in-progress": "In progress",
   unknown: "Unknown",
   completed: "Done",
@@ -88,6 +88,40 @@ const projectName = (path: string | undefined): string =>
   path === undefined
     ? "Unknown project"
     : (path.split(/[\\/]/).findLast((part) => part.length > 0) ?? path);
+
+/**
+ * The row's second line, part by part; the first part is the status. An
+ * unknown status shows its detail instead (e.g. "Not running"), so the two
+ * never say the same thing twice. The project shows only when rows from
+ * several projects are listed.
+ */
+const rowMeta = (
+  row: SessionRow,
+  now: number,
+  showProject: boolean
+): string[] => {
+  const detailIsStatus =
+    row.status === "unknown" && row.statusDetail !== undefined;
+  const parts = [
+    detailIsStatus
+      ? (row.statusDetail ?? STATUS_LABELS.unknown)
+      : STATUS_LABELS[row.status],
+    formatRelative(row.lastActivity, now),
+  ];
+  if (showProject) {
+    parts.push(projectName(row.projectPath));
+  }
+  if (row.snoozedUntil !== undefined) {
+    parts.push(`Snoozed ${formatUntil(row.snoozedUntil, now)}`);
+  }
+  if (row.statusDetail !== undefined && !detailIsStatus) {
+    parts.push(row.statusDetail);
+  }
+  if (row.open === "none" && row.openReason !== undefined) {
+    parts.push(row.openReason);
+  }
+  return parts;
+};
 
 /** Distinct projects as `[value, label]`, sorted by label. */
 const projectOptions = (rows: SessionRow[]): [string, string][] => {
@@ -192,5 +226,6 @@ export {
   projectName,
   projectOptions,
   readViewState,
+  rowMeta,
   STATUS_LABELS,
 };

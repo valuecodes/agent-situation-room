@@ -143,8 +143,14 @@ const renderSections = (rows: SessionRow[], now: number) => {
       );
       const list = el("ul", "sessions");
       // With a tile filter on, hidden rows would make a move ambiguous.
-      const reorderable = filters.bucket === ALL;
-      list.append(...group.rows.map((row) => renderRow(row, now, reorderable)));
+      const options = {
+        reorderable: filters.bucket === ALL,
+        // "Current" falls back to all projects without a folder open.
+        showProject:
+          filters.project === ALL ||
+          (filters.project === CURRENT && state?.currentProject === undefined),
+      };
+      list.append(...group.rows.map((row) => renderRow(row, now, options)));
       details.append(summary, list);
       return details;
     })
@@ -261,11 +267,24 @@ sections.addEventListener(
   true
 );
 
+// A click on a row outside its buttons runs the row's main action (its title
+// button), unless it ended a text selection.
+const actionTarget = (node: EventTarget | null): HTMLElement | null => {
+  if (!(node instanceof Element)) {
+    return null;
+  }
+  const button = node.closest<HTMLElement>("button");
+  if (button !== null) {
+    return button.dataset.action === undefined ? null : button;
+  }
+  if (globalThis.getSelection()?.isCollapsed === false) {
+    return null;
+  }
+  return rowOf(node)?.querySelector<HTMLElement>(".title[data-action]") ?? null;
+};
+
 sections.addEventListener("click", (event) => {
-  const target =
-    event.target instanceof Element
-      ? event.target.closest<HTMLButtonElement>("button[data-action]")
-      : null;
+  const target = actionTarget(event.target);
   const action = target?.dataset.action;
   const key = target?.dataset.key;
   if (action === undefined || key === undefined || !isKeyedAction(action)) {

@@ -9,6 +9,7 @@ import {
   projectName,
   projectOptions,
   readViewState,
+  rowMeta,
 } from "~/webview/format";
 
 const row = (fields: Partial<SessionRow>): SessionRow => ({
@@ -46,6 +47,54 @@ describe("format helpers", () => {
     expect(formatUntil(tomorrow.getTime(), now)).toBe(
       `until ${tomorrow.toLocaleDateString([], { weekday: "short" })} ${time(tomorrow)}`
     );
+  });
+
+  it("builds the meta line without repeating the status", () => {
+    const now = 10 * 86_400_000;
+    const at = now - 5 * 60_000;
+    expect(rowMeta(row({ lastActivity: at }), now, false)).toStrictEqual([
+      "Ready for review",
+      "5m ago",
+    ]);
+    // An unknown status shows its detail in place of "Unknown".
+    expect(
+      rowMeta(
+        row({ status: "unknown", statusDetail: "Not running" }),
+        now,
+        false
+      )
+    ).toStrictEqual(["Not running", "no activity recorded"]);
+    expect(rowMeta(row({ status: "unknown" }), now, false)).toStrictEqual([
+      "Unknown",
+      "no activity recorded",
+    ]);
+    // Other details, the project and why nothing opens come after.
+    expect(
+      rowMeta(
+        row({
+          statusDetail: "From transcript history",
+          projectPath: "/w/app",
+          open: "none",
+          openReason: "No message sent yet.",
+        }),
+        now,
+        true
+      )
+    ).toStrictEqual([
+      "Ready for review",
+      "no activity recorded",
+      "app",
+      "From transcript history",
+      "No message sent yet.",
+    ]);
+    const until = new Date(now + 3_600_000);
+    expect(
+      rowMeta(row({ snoozedUntil: until.getTime() }), now, false)
+    ).toStrictEqual([
+      "Ready for review",
+      "no activity recorded",
+      `Snoozed ${formatUntil(until.getTime(), now)}`,
+    ]);
   });
 
   it("names projects by their last path segment", () => {

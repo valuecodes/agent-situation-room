@@ -1,57 +1,111 @@
 import type { KeyedAction, SessionRow } from "~/view/messages";
 import { el } from "~/webview/dom";
-import {
-  formatRelative,
-  formatUntil,
-  projectName,
-  STATUS_LABELS,
-} from "~/webview/format";
+import { rowMeta, STATUS_LABELS } from "~/webview/format";
 
-const button = (
+type RowOptions = {
+  /** False while a tile filter hides some rows. */
+  reorderable: boolean;
+  /** True when rows from several projects are listed. */
+  showProject: boolean;
+};
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** Line icons on a 16 x 16 grid, drawn in the text color. */
+const ICONS = {
+  check: ["M3 8.5l3 3 7-7"],
+  reopen: ["M6 4L3 7l3 3", "M3 7h6.5a3.5 3.5 0 0 1 0 7H6"],
+  clock: ["M8 2.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 1 1 0-11z", "M8 5v3.5l2 1.5"],
+  bell: ["M4 11V7.5a4 4 0 0 1 8 0V11l1 1.5H3z", "M6.5 14a1.5 1.5 0 0 0 3 0"],
+  pin: [
+    "M9.5 2.5l4 4-2 1-2.5 2.5-.5 2.5-5-5 2.5-.5L8.5 4.5z",
+    "M5.5 10.5l-3 3",
+  ],
+} satisfies Record<string, string[]>;
+
+const icon = (name: keyof typeof ICONS, filled = false) => {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("icon");
+  if (filled) {
+    svg.classList.add("filled");
+  }
+  for (const d of ICONS[name]) {
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return svg;
+};
+
+const iconButton = (
   label: string,
   action: KeyedAction,
   row: SessionRow,
-  secondary = false
+  glyph: SVGSVGElement
 ) => {
-  const node = el("button", secondary ? "secondary" : undefined, label);
+  const node = el("button", "icon-button");
   node.type = "button";
   node.dataset.action = action;
   node.dataset.key = row.key;
+  node.title = label;
+  node.setAttribute("aria-label", `${label}: ${row.title}`);
+  node.append(glyph);
   return node;
 };
 
+/** Done, Snooze and Pin, shown on hover or keyboard focus. */
 const renderActions = (row: SessionRow) => {
-  const actions = el("div", "actions");
-  if (row.open === "chat") {
-    actions.append(button("Open Chat", "open", row));
-  } else if (row.open === "folder") {
-    const node = button("Open Project", "openFolder", row);
-    node.title = row.openReason ?? "";
-    actions.append(node);
-  } else if (row.openReason !== undefined) {
-    // Nothing to open (e.g. no message sent yet): say why instead of
-    // showing a button that does nothing.
-    actions.append(el("span", "note", row.openReason));
-  }
+  const actions = el("div", "row-actions");
   if (row.manuallyCompleted) {
-    actions.append(button("Reopen", "reopen", row, true));
+    actions.append(iconButton("Reopen", "reopen", row, icon("reopen")));
   } else if (row.status !== "completed") {
-    actions.append(button("Done", "markCompleted", row, true));
+    actions.append(iconButton("Done", "markCompleted", row, icon("check")));
   }
   if (row.snoozedUntil !== undefined) {
-    actions.append(button("Wake", "unsnooze", row, true));
+    actions.append(iconButton("Wake", "unsnooze", row, icon("bell")));
   } else if (row.bucket !== "completed") {
-    actions.append(button("Snooze", "snooze", row, true));
+    actions.append(iconButton("Snooze…", "snooze", row, icon("clock")));
   }
   actions.append(
     row.pinnedAt === undefined
-      ? button("Pin", "pin", row, true)
-      : button("Unpin", "unpin", row, true)
+      ? iconButton("Pin", "pin", row, icon("pin"))
+      : iconButton("Unpin", "unpin", row, icon("pin", true))
   );
   return actions;
 };
 
-const SVG_NS = "http://www.w3.org/2000/svg";
+/**
+ * The title is the row's main action (Open Chat or Open Project), so it is
+ * a button; clicking elsewhere on the row triggers it too (see main.ts).
+ * With nothing to open it is plain text and the meta line says why.
+ */
+const MAIN_ACTION: Record<SessionRow["open"], KeyedAction | undefined> = {
+  chat: "open",
+  folder: "openFolder",
+  none: undefined,
+};
+
+const renderTitle = (row: SessionRow) => {
+  const action = MAIN_ACTION[row.open];
+  if (action === undefined) {
+    const title = el("span", "title", row.title);
+    title.title = `${row.title} (${row.provider})`;
+    return title;
+  }
+  const title = el("button", "title", row.title);
+  title.type = "button";
+  title.dataset.action = action;
+  title.dataset.key = row.key;
+  title.title =
+    action === "open"
+      ? `Open chat: ${row.title} (${row.provider})`
+      : (row.openReason ?? `Open project: ${row.title}`);
+  return title;
+};
 
 /** Six dots in two columns, the usual drag handle; follows the text color. */
 const gripIcon = () => {
@@ -84,37 +138,26 @@ const renderGrip = (row: SessionRow) => {
   return grip;
 };
 
-/** `reorderable` is false while a tile filter hides some rows. */
-const renderRow = (row: SessionRow, now: number, reorderable: boolean) => {
+/**
+ * Two lines: the status dot and title (with the actions over its end on
+ * hover), then the status, time and other details.
+ */
+const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
   // Colored by its own status; tiles and section headers use the group
   // color (see dashboard.css).
   const item = el("li", `session status-${row.status}`);
   item.dataset.key = row.key;
-  const head = el("div", "head");
-  const badge = el("span", "status", STATUS_LABELS[row.status]);
-  badge.title = row.statusDetail ?? STATUS_LABELS[row.status];
-  head.append(el("span", "dot"), badge);
-  const title = el("div", "title", row.title);
-  title.title = `${row.title} (${row.provider})`;
+  const line = el("div", "line");
+  line.append(el("span", "dot"), renderTitle(row), renderActions(row));
   const meta = el("div", "meta");
-  const project = el("span", undefined, projectName(row.projectPath));
-  project.title = row.projectPath ?? "Unknown project";
-  meta.append(
-    project,
-    el("span", undefined, formatRelative(row.lastActivity, now))
-  );
-  if (row.snoozedUntil !== undefined) {
-    meta.append(
-      el("span", undefined, `Snoozed ${formatUntil(row.snoozedUntil, now)}`)
-    );
-  }
-  if (row.statusDetail !== undefined) {
-    meta.append(el("span", undefined, row.statusDetail));
-  }
+  const [status, ...rest] = rowMeta(row, now, options.showProject);
+  const statusPart = el("span", "status", status);
+  statusPart.title = row.statusDetail ?? STATUS_LABELS[row.status];
+  meta.append(statusPart, ...rest.map((part) => el("span", undefined, part)));
   // The grip gets its own column on the left, centered on the whole row.
   const body = el("div", "body");
-  body.append(head, title, meta, renderActions(row));
-  if (reorderable) {
+  body.append(line, meta);
+  if (options.reorderable) {
     item.append(renderGrip(row));
   }
   item.append(body);
