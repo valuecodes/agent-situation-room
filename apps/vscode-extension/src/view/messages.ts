@@ -16,6 +16,10 @@ type SessionRow = {
   status: SessionStatus;
   statusDetail?: string;
   live: boolean;
+  /** A background session: attach to it instead of opening it. */
+  background: boolean;
+  /** Can be continued as a background session. */
+  canBackground: boolean;
   /** Completed because the user marked it (so it can be reopened). */
   manuallyCompleted: boolean;
   open: OpenAction;
@@ -48,7 +52,9 @@ type KeyedAction =
   | "pin"
   | "unpin"
   | "snooze"
-  | "unsnooze";
+  | "unsnooze"
+  | "moveToBackground"
+  | "attach";
 
 type ReorderMessage = {
   type: "reorder";
@@ -72,6 +78,8 @@ const KEYED_ACTIONS = new Set<string>([
   "unpin",
   "snooze",
   "unsnooze",
+  "moveToBackground",
+  "attach",
 ]);
 const MAX_KEY_LENGTH = 200;
 

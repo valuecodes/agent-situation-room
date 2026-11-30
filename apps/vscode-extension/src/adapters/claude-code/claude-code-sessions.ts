@@ -69,6 +69,8 @@ const fromCli = (cli: CliResult): AgentSession[] => {
         status: mapped.status,
         statusDetail: mapped.detail,
         live: isLiveEntry(entry),
+        // `state` is reported for background sessions only.
+        background: entry.kind === "background" || entry.state !== undefined,
       },
     ];
   });

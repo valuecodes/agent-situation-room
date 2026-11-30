@@ -18,6 +18,8 @@ const row = (fields: Partial<SessionRow>): SessionRow => ({
   title: "T",
   status: "idle",
   live: true,
+  background: false,
+  canBackground: false,
   manuallyCompleted: false,
   open: "chat",
   bucket: "attention",

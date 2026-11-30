@@ -1,17 +1,28 @@
 import { join } from "node:path";
 import * as vscode from "vscode";
 
-import { runAgentsCli } from "~/adapters/claude-code/agents-cli";
+import {
+  attachArgs,
+  isSafePrompt,
+  runAgentsCli,
+  runBackground,
+} from "~/adapters/claude-code/agents-cli";
 import {
   collectClaudeSessions,
   PROVIDER_ID,
 } from "~/adapters/claude-code/claude-code-sessions";
+import { isLiveEntry } from "~/adapters/claude-code/status";
 import {
   createTranscriptReader,
   resolveConfigDir,
 } from "~/adapters/claude-code/transcripts";
 import { isSamePath } from "~/core/paths";
-import type { AgentAdapter, AgentSession, OpenCheck } from "~/core/types";
+import type {
+  AgentAdapter,
+  AgentSession,
+  BackgroundCheck,
+  OpenCheck,
+} from "~/core/types";
 // User-level only: a cloned repository cannot choose the executable.
 import { readClaudePath } from "~/settings";
 
@@ -21,6 +32,10 @@ const CLAUDE_EXTENSION_ID = "anthropic.claude-code";
 const DAY_MS = 86_400_000;
 
 const canOpen = (session: AgentSession): OpenCheck => {
+  // Opening it in a tab would resume a second copy: attach instead.
+  if (session.background === true) {
+    return { kind: "none", reason: "Background session · click to attach" };
+  }
   if (vscode.extensions.getExtension(CLAUDE_EXTENSION_ID) === undefined) {
     return {
       kind: "none",
@@ -74,6 +89,102 @@ const openFolder = async (session: AgentSession) => {
   await vscode.commands.executeCommand("vscode.openFolder", target, {
     forceNewWindow: true,
   });
+};
+
+/**
+ * Only a chat with no running process moves under the same ID: for a running
+ * one, `claude --resume --bg` starts a copy instead.
+ */
+const canMoveToBackground = (session: AgentSession): BackgroundCheck => {
+  if (session.background === true) {
+    return { ok: false, reason: "Already a background session." };
+  }
+  if (session.live) {
+    return { ok: false, reason: "Close the chat first: it is still running." };
+  }
+  if (session.projectPath === undefined) {
+    return { ok: false, reason: "The project folder is unknown." };
+  }
+  return { ok: true };
+};
+
+const showResult = (
+  result: Awaited<ReturnType<typeof runBackground>>,
+  title: string
+) => {
+  if (!result.ok) {
+    void vscode.window.showErrorMessage(result.error);
+  } else if (result.copyId === undefined) {
+    void vscode.window.showInformationMessage(
+      `"${title}" now runs in the background. Use Attach to open it.`
+    );
+  } else {
+    void vscode.window.showWarningMessage(
+      `The chat is still open in another Claude Code process, so Claude Code started a copy (${result.copyId}). The original is unchanged. Stop the copy with \`claude stop ${result.copyId}\` if you do not need it.`
+    );
+  }
+};
+
+/** `claude attach` in a terminal; also reopens a stopped background session. */
+const attach = (session: AgentSession) => {
+  const terminal = vscode.window.createTerminal({
+    name: `Claude: ${session.title}`.slice(0, 60),
+    cwd: session.projectPath,
+    // The CLI itself, not a shell: nothing is quoted or interpreted.
+    shellPath: readClaudePath(),
+    shellArgs: attachArgs(session.sessionId),
+  });
+  terminal.show();
+};
+
+/** Moves one chat at a time per session, so a double click runs it once. */
+const createBackgroundActions = () => {
+  const moving = new Set<string>();
+
+  const move = async (session: AgentSession) => {
+    const { projectPath } = session;
+    if (projectPath === undefined || moving.has(session.key)) {
+      return;
+    }
+    moving.add(session.key);
+    try {
+      const prompt = await vscode.window.showInputBox({
+        title: `Continue "${session.title}" in the background`,
+        prompt:
+          "Optional: what Claude should do next. Leave empty to keep it idle until you attach.",
+        ignoreFocusOut: true,
+        validateInput: (value) =>
+          isSafePrompt(value) ? undefined : "The prompt cannot start with -.",
+      });
+      if (prompt === undefined) {
+        return;
+      }
+      const claudePath = readClaudePath();
+      // Checked again right before moving: the list may be a poll old.
+      const cli = await runAgentsCli(claudePath);
+      if (!cli.ok) {
+        void vscode.window.showErrorMessage(cli.error);
+        return;
+      }
+      const running = cli.entries.some(
+        (entry) => entry.sessionId === session.sessionId && isLiveEntry(entry)
+      );
+      if (running) {
+        void vscode.window.showWarningMessage(
+          "This chat is still running. Close it first, then try again."
+        );
+        return;
+      }
+      showResult(
+        await runBackground(claudePath, session.sessionId, projectPath, prompt),
+        session.title
+      );
+    } finally {
+      moving.delete(session.key);
+    }
+  };
+
+  return { canMove: canMoveToBackground, move, attach };
 };
 
 /**
@@ -137,6 +248,7 @@ const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
     canOpen,
     open,
     openFolder,
+    background: createBackgroundActions(),
   };
 };
 

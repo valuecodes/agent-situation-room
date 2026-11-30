@@ -27,6 +27,8 @@ type AgentSession = {
   statusDetail?: string;
   /** The provider reports a running process for it right now. */
   live: boolean;
+  /** Runs as a background session (outside any terminal or editor tab). */
+  background?: boolean;
 };
 
 /** Metadata the core keeps for sessions it has seen live (no content). */
@@ -50,6 +52,8 @@ type OpenCheck =
   | { kind: "folder"; reason: string }
   | { kind: "none"; reason: string };
 
+type BackgroundCheck = { ok: true } | { ok: false; reason: string };
+
 type AgentAdapter = {
   id: string;
   displayName: string;
@@ -58,6 +62,12 @@ type AgentAdapter = {
   canOpen: (session: AgentSession) => OpenCheck;
   open: (session: AgentSession) => Promise<void>;
   openFolder: (session: AgentSession) => Promise<void>;
+  /** Optional: continue a chat as a background session, and attach to one. */
+  background?: {
+    canMove: (session: AgentSession) => BackgroundCheck;
+    move: (session: AgentSession) => Promise<void>;
+    attach: (session: AgentSession) => void;
+  };
   /**
    * Optional: calls `onActivity` when the provider likely changed state, so
    * the dashboard refreshes right away instead of waiting for the next poll.
@@ -69,6 +79,7 @@ export type {
   AdapterSnapshot,
   AgentAdapter,
   AgentSession,
+  BackgroundCheck,
   OpenCheck,
   RememberedSession,
   SessionStatus,

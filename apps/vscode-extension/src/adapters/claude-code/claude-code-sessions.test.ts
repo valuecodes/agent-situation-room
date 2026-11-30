@@ -87,8 +87,35 @@ describe("collectClaudeSessions", () => {
         status: "in-progress",
         statusDetail: undefined,
         live: true,
+        background: false,
       },
     ]);
+  });
+
+  it("marks background sessions from the CLI kind or state", async () => {
+    const { reader } = fakeReader({ [ID_A]: 9000, [ID_B]: 800, [ID_C]: 700 });
+    const snapshot = await collectClaudeSessions(
+      {
+        runCli: cli({
+          ok: true,
+          entries: [
+            { cwd: "/w", sessionId: ID_A, kind: "background", status: "idle" },
+            { cwd: "/w", sessionId: ID_B, state: "stopped" },
+            { cwd: "/w", sessionId: ID_C, kind: "interactive", status: "idle" },
+          ],
+        }),
+        transcripts: reader,
+        history: { enabled: false, sinceMs: 0 },
+      },
+      []
+    );
+    const flags = Object.fromEntries(
+      snapshot.sessions.map((session) => [
+        session.sessionId,
+        session.background,
+      ])
+    );
+    expect(flags).toStrictEqual({ [ID_A]: true, [ID_B]: true, [ID_C]: false });
   });
 
   it("keeps remembered sessions as not running, or stale when the CLI fails", async () => {

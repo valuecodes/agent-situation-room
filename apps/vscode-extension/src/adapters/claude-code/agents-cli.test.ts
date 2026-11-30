@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  attachArgs,
+  backgroundArgs,
+  isSafePrompt,
   parseAgentsJson,
+  parseBackgroundOutput,
   runAgentsCli,
+  runBackground,
 } from "~/adapters/claude-code/agents-cli";
 
 const ID = "d048917d-78eb-4912-b5d0-1e8edd279a06";
@@ -84,6 +89,56 @@ describe("parseAgentsJson", () => {
     expect(invalid.ok).toBe(false);
     expect(JSON.stringify(invalid)).not.toContain("secret-token");
     expect(parseAgentsJson('{"cwd":"/w"}').ok).toBe(false);
+  });
+});
+
+describe("background helpers", () => {
+  it("resumes the same session ID in the background, with an optional prompt", () => {
+    expect(backgroundArgs(ID)).toStrictEqual(["--resume", ID, "--bg"]);
+    expect(backgroundArgs(ID, "  ")).toStrictEqual(["--resume", ID, "--bg"]);
+    expect(backgroundArgs(ID, " run the tests ")).toStrictEqual([
+      "--resume",
+      ID,
+      "--bg",
+      "run the tests",
+    ]);
+  });
+
+  it("never passes a prompt that would be read as an option", () => {
+    expect(isSafePrompt("--dangerously-skip-permissions")).toBe(false);
+    expect(isSafePrompt("  -p")).toBe(false);
+    expect(isSafePrompt("fix the -p flag")).toBe(true);
+    expect(backgroundArgs(ID, "--model x")).toStrictEqual([
+      "--resume",
+      ID,
+      "--bg",
+    ]);
+  });
+
+  it("attaches by the short id", () => {
+    expect(attachArgs(ID)).toStrictEqual(["attach", "d048917d"]);
+  });
+
+  it("detects when the CLI started a copy instead of moving", () => {
+    expect(
+      parseBackgroundOutput("backgrounded · d048917d (idle — send a prompt)")
+    ).toStrictEqual({ ok: true });
+    expect(
+      parseBackgroundOutput(
+        "note: session d048917d is open in another Claude Code process, so this started a copy as 8AA9361B. The original conversation is unchanged."
+      )
+    ).toStrictEqual({ ok: true, copyId: "8aa9361b" });
+  });
+
+  it("reports a missing CLI with a settings hint", async () => {
+    const result = await runBackground(
+      "/nonexistent/claude-binary",
+      ID,
+      process.cwd()
+    );
+    expect(!result.ok && result.error).toContain(
+      "agentSituationRoom.claudePath"
+    );
   });
 });
 

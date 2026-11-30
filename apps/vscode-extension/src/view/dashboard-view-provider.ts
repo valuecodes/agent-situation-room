@@ -60,6 +60,8 @@ const toRow = (
     status: session.status,
     statusDetail: session.statusDetail,
     live: session.live,
+    background: session.background === true,
+    canBackground: adapter?.background?.canMove(session).ok === true,
     manuallyCompleted: marks.manual.has(session.key),
     open: check.kind,
     openReason: check.kind === "chat" ? undefined : check.reason,
@@ -198,6 +200,20 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
       }
       case "unsnooze": {
         await store.unsnooze(session.key);
+        return;
+      }
+      case "moveToBackground": {
+        const background = adapter.background;
+        if (background?.canMove(session).ok === true) {
+          await background.move(session);
+          options.refresh();
+        }
+        return;
+      }
+      case "attach": {
+        if (session.background === true) {
+          adapter.background?.attach(session);
+        }
         return;
       }
       default: {
