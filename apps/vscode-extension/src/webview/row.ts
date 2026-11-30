@@ -89,11 +89,14 @@ const MAIN_ACTION: Record<SessionRow["open"], KeyedAction | undefined> = {
   none: undefined,
 };
 
-const renderTitle = (row: SessionRow) => {
+const REORDER_HINT = "Drag to reorder (Alt+↑/↓)";
+
+const renderTitle = (row: SessionRow, reorderable: boolean) => {
   const action = MAIN_ACTION[row.open];
+  const hint = reorderable ? `\n${REORDER_HINT}` : "";
   if (action === undefined) {
     const title = el("span", "title", row.title);
-    title.title = `${row.title} (${row.provider})`;
+    title.title = `${row.title} (${row.provider})${hint}`;
     return title;
   }
   const title = el("button", "title", row.title);
@@ -101,65 +104,36 @@ const renderTitle = (row: SessionRow) => {
   title.dataset.action = action;
   title.dataset.key = row.key;
   title.title =
-    action === "open"
+    (action === "open"
       ? `Open chat: ${row.title} (${row.provider})`
-      : (row.openReason ?? `Open project: ${row.title}`);
+      : (row.openReason ?? `Open project: ${row.title}`)) + hint;
   return title;
-};
-
-/** Six dots in two columns, the usual drag handle; follows the text color. */
-const gripIcon = () => {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 8 14");
-  svg.setAttribute("width", "8");
-  svg.setAttribute("height", "14");
-  svg.setAttribute("aria-hidden", "true");
-  for (const cx of [2, 6]) {
-    for (const cy of [2, 7, 12]) {
-      const dot = document.createElementNS(SVG_NS, "circle");
-      dot.setAttribute("cx", String(cx));
-      dot.setAttribute("cy", String(cy));
-      dot.setAttribute("r", "1.25");
-      svg.append(dot);
-    }
-  }
-  return svg;
-};
-
-/** The drag handle; Alt+Up/Down moves the row from the keyboard. */
-const renderGrip = (row: SessionRow) => {
-  const grip = el("button", "grip");
-  grip.append(gripIcon());
-  grip.type = "button";
-  grip.draggable = true;
-  grip.dataset.key = row.key;
-  grip.title = "Drag to reorder (Alt+↑/↓)";
-  grip.setAttribute("aria-label", `Reorder "${row.title}" (Alt+Up or Down)`);
-  return grip;
 };
 
 /**
  * Two lines: the status dot and title (with the actions over its end on
- * hover), then the status, time and other details.
+ * hover), then the status, time and other details. The whole row drags to
+ * reorder; a plain click still opens it (see main.ts).
  */
 const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
   // Colored by its own status; tiles and section headers use the group
   // color (see dashboard.css).
   const item = el("li", `session status-${row.status}`);
   item.dataset.key = row.key;
+  item.draggable = options.reorderable;
   const line = el("div", "line");
-  line.append(el("span", "dot"), renderTitle(row), renderActions(row));
+  line.append(
+    el("span", "dot"),
+    renderTitle(row, options.reorderable),
+    renderActions(row)
+  );
   const meta = el("div", "meta");
   const [status, ...rest] = rowMeta(row, now, options.showProject);
   const statusPart = el("span", "status", status);
   statusPart.title = row.statusDetail ?? STATUS_LABELS[row.status];
   meta.append(statusPart, ...rest.map((part) => el("span", undefined, part)));
-  // The grip gets its own column on the left, centered on the whole row.
   const body = el("div", "body");
   body.append(line, meta);
-  if (options.reorderable) {
-    item.append(renderGrip(row));
-  }
   item.append(body);
   return item;
 };

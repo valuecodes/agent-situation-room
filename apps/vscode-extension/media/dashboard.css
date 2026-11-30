@@ -155,11 +155,10 @@ select {
   list-style: none;
 }
 
-/* Rows: two lines of content, with the grip in the left padding on hover.
-   They reach the view's edges, so the hover background spans the width. */
+/* Rows: two lines of content. They reach the view's edges, so the hover
+   background spans the width. */
 .session {
   --row-background: transparent;
-  position: relative;
   display: flex;
   margin: 0 -12px;
   padding: 9px 12px;
@@ -188,39 +187,9 @@ select {
   min-width: 0;
 }
 
-/* Drag handle: six dots in the row's left padding, centered on the whole
-   row. Hidden at rest so the status dot starts the row; shown on hover or
-   keyboard focus (a hidden grip can still take focus, which shows it). */
-button.grip {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 12px;
-  padding: 0;
-  color: var(--vscode-descriptionForeground);
-  background: transparent;
-  border: none;
-  border-radius: 3px;
-  opacity: 0;
-  cursor: grab;
-}
-
-button.grip svg {
-  fill: currentcolor;
-}
-
-.session:hover button.grip,
-.session:focus-within button.grip {
-  opacity: 1;
-}
-
-button.grip:hover:not(:disabled) {
-  color: var(--vscode-foreground);
-  background: var(--vscode-toolbar-hoverBackground, transparent);
+/* The whole row drags; a plain click still opens it. */
+.session[draggable="true"] {
+  user-select: none;
 }
 
 .session.dragging {
@@ -352,8 +321,8 @@ button.icon-button {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   color: var(--vscode-icon-foreground, var(--vscode-foreground));
   background: transparent;
@@ -366,6 +335,8 @@ button.icon-button:hover:not(:disabled) {
 }
 
 .icon {
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentcolor;
   stroke-linecap: round;

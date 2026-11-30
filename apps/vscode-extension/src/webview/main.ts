@@ -42,7 +42,7 @@ const saved = readViewState(api.getState());
 let { filters } = saved;
 const collapsed = new Set<Section>(saved.collapsed);
 let state: DashboardState | undefined;
-/** The row whose grip gets focus back after the next render. */
+/** The row that gets focus back after the next render (Alt+Up/Down). */
 let focusKey: string | undefined;
 
 const save = () => {
@@ -177,13 +177,14 @@ const render = () => {
   // Keep the keyboard on the row just moved with Alt+Up/Down, unless focus
   // went somewhere else meanwhile (the rebuild leaves it on the body).
   if (focusKey !== undefined) {
-    const grip = [...sections.querySelectorAll<HTMLElement>(".grip")].find(
+    const item = [...sections.querySelectorAll<HTMLElement>("li.session")].find(
       (node) => node.dataset.key === focusKey
     );
     focusKey = undefined;
     const active = document.activeElement;
     if (active === null || active === document.body) {
-      grip?.focus();
+      // The title when it is a button, else the row's first action.
+      item?.querySelector<HTMLElement>("button")?.focus();
     }
   }
 };
@@ -317,13 +318,18 @@ const clearDropMarks = () => {
   }
 };
 
-// Drags start only from a row's grip, and drop only within its own section.
+// The whole row drags (the browser starts a drag only once the pointer has
+// moved, so a plain click still opens it), and drops only within its own
+// section.
 sections.addEventListener("dragstart", (event) => {
-  const grip =
-    event.target instanceof Element ? event.target.closest(".grip") : null;
-  const item = rowOf(grip);
+  const item = rowOf(event.target);
   const key = item?.dataset.key;
-  if (item === null || key === undefined || event.dataTransfer === null) {
+  if (
+    item === null ||
+    !item.draggable ||
+    key === undefined ||
+    event.dataTransfer === null
+  ) {
     return;
   }
   dragging = { key, item };
@@ -331,7 +337,13 @@ sections.addEventListener("dragstart", (event) => {
   event.dataTransfer.effectAllowed = "move";
   // A private type, so dropping into an editor inserts nothing.
   event.dataTransfer.setData("application/x-agent-situation-room-row", key);
-  event.dataTransfer.setDragImage(item, 16, 16);
+  // Hold the row where it was grabbed, not by its corner.
+  const box = item.getBoundingClientRect();
+  event.dataTransfer.setDragImage(
+    item,
+    event.clientX - box.left,
+    event.clientY - box.top
+  );
   item.classList.add("dragging");
 });
 
@@ -384,16 +396,15 @@ sections.addEventListener("dragend", () => {
   release();
 });
 
-// Alt+Up/Down on a grip moves the row past its neighbour in the section.
+// Alt+Up/Down on anything focused in a row (its title or an action) moves
+// the row past its neighbour in the section.
 sections.addEventListener("keydown", (event) => {
   if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) {
     return;
   }
-  const grip =
-    event.target instanceof Element ? event.target.closest(".grip") : null;
-  const item = rowOf(grip);
+  const item = rowOf(event.target);
   const key = item?.dataset.key;
-  if (item === null || key === undefined) {
+  if (item === null || !item.draggable || key === undefined) {
     return;
   }
   event.preventDefault();
