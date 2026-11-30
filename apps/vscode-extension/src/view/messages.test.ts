@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+
+import { parseWebviewMessage } from "~/view/messages";
+
+describe("parseWebviewMessage", () => {
+  it("accepts the known messages", () => {
+    expect(parseWebviewMessage({ type: "ready" })).toStrictEqual({
+      type: "ready",
+    });
+    expect(parseWebviewMessage({ type: "refresh", key: "x" })).toStrictEqual({
+      type: "refresh",
+    });
+    expect(
+      parseWebviewMessage({ type: "open", key: "claude-code:a" })
+    ).toStrictEqual({
+      type: "open",
+      key: "claude-code:a",
+    });
+  });
+
+  it("drops only the key, never passing extra fields such as paths", () => {
+    expect(
+      parseWebviewMessage({ type: "openFolder", key: "k", path: "/etc" })
+    ).toStrictEqual({ type: "openFolder", key: "k" });
+  });
+
+  it("rejects unknown types and bad keys", () => {
+    expect(parseWebviewMessage({ type: "exec", key: "k" })).toBeUndefined();
+    expect(parseWebviewMessage({ type: "open" })).toBeUndefined();
+    expect(parseWebviewMessage({ type: "open", key: "" })).toBeUndefined();
+    expect(
+      parseWebviewMessage({ type: "open", key: "k".repeat(201) })
+    ).toBeUndefined();
+    expect(parseWebviewMessage({ type: "open", key: 5 })).toBeUndefined();
+    expect(parseWebviewMessage(null)).toBeUndefined();
+    expect(parseWebviewMessage("open")).toBeUndefined();
+  });
+});

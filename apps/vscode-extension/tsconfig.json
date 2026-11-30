@@ -1,0 +1,13 @@
+{
+  // The extension host code: Node + the `vscode` API, no DOM. The webview
+  // script runs in a browser context and has its own src/webview/tsconfig.json.
+  "extends": "@repo/typescript/node.json",
+  "include": ["src"],
+  "exclude": ["node_modules", "dist", "src/webview"],
+  "compilerOptions": {
+    "types": ["node", "vscode"],
+    // `~/` is the only way up the tree: oxlint bans `../` imports. esbuild
+    // and Vitest read this.
+    "paths": { "~/*": ["./src/*"] }
+  }
+}

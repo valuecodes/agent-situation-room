@@ -10,9 +10,10 @@ Guidelines for AI agents and contributors working in this Turborepo monorepo.
 
 ### Apps (`apps/`)
 
-| Name       | Filter       | Description                                                     |
-| ---------- | ------------ | --------------------------------------------------------------- |
-| playground | `playground` | Vite 8 + React 19 app for experiments, deployable to Cloudflare |
+| Name             | Filter                 | Description                                                                 |
+| ---------------- | ---------------------- | --------------------------------------------------------------------------- |
+| playground       | `playground`           | Vite 8 + React 19 app for experiments, deployable to Cloudflare             |
+| vscode-extension | `agent-situation-room` | Agent Situation Room: VS Code dashboard of coding agent (Claude Code) chats |
 
 ### Packages (`packages/`)
 

@@ -1,0 +1,217 @@
+import {
+  applyCompletionFlags,
+  clearMark,
+  pruneMarks,
+  setMark,
+} from "~/core/completion-flags";
+import type { Marks } from "~/core/completion-flags";
+import {
+  parseFlags,
+  parseRemembered,
+  pruneRemembered,
+  rememberLive,
+} from "~/core/remembered-sessions";
+import { activeSnoozes, parseSnoozes } from "~/core/snoozes";
+import type { Snoozes } from "~/core/snoozes";
+import type { AgentAdapter, AgentSession } from "~/core/types";
+
+/** The subset of `vscode.Memento` the store needs, so it stays testable. */
+type StateStorage = {
+  get: (key: string) => unknown;
+  update: (key: string, value: unknown) => PromiseLike<void>;
+};
+
+type StoreSnapshot = {
+  /** Most recent activity first; the view groups them into sections. */
+  sessions: AgentSession[];
+  /** Keys whose `completed` status comes from a manual flag. */
+  manual: ReadonlySet<string>;
+  /** Pinned keys -> when they were pinned. */
+  pins: ReadonlyMap<string, number>;
+  /** Snoozed keys -> until when. */
+  snoozes: ReadonlyMap<string, number>;
+  errors: string[];
+  updatedAt: number;
+};
+
+type StoreOptions = {
+  adapters: AgentAdapter[];
+  storage: StateStorage;
+  historyDays: () => number;
+  now?: () => number;
+  log?: (message: string) => void;
+};
+
+const FLAGS_KEY = "agentSituationRoom.completionFlags";
+const PINS_KEY = "agentSituationRoom.pins";
+const SNOOZES_KEY = "agentSituationRoom.snoozes";
+const REMEMBERED_KEY = "agentSituationRoom.rememberedSessions";
+const DAY_MS = 86_400_000;
+
+const sortSessions = (sessions: AgentSession[]): AgentSession[] =>
+  sessions.toSorted(
+    (a, b) =>
+      (b.lastActivity ?? 0) - (a.lastActivity ?? 0) ||
+      a.key.localeCompare(b.key)
+  );
+
+const sameJson = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+const createSessionStore = (options: StoreOptions) => {
+  const { adapters, storage } = options;
+  const clock = options.now ?? Date.now;
+  const log = options.log ?? (() => undefined);
+  const listeners = new Set<() => void>();
+  let raw: AgentSession[] = [];
+  let errors: string[] = [];
+  let snapshot: StoreSnapshot = {
+    sessions: [],
+    manual: new Set(),
+    pins: new Map(),
+    snoozes: new Map(),
+    errors: [],
+    updatedAt: 0,
+  };
+  let running: Promise<void> | undefined;
+
+  const readMarks = (key: string): Marks => parseFlags(storage.get(key));
+  const readSnoozes = (): Snoozes => parseSnoozes(storage.get(SNOOZES_KEY));
+
+  const writeIfChanged = async (key: string, value: unknown) => {
+    if (!sameJson(storage.get(key), value)) {
+      await storage.update(key, value);
+    }
+  };
+
+  // Applies flags, pins and snoozes to the last adapter result and publishes.
+  const publish = async () => {
+    const now = clock();
+    const cutoff = now - options.historyDays() * DAY_MS;
+    const listed = new Set(raw.map((session) => session.key));
+    const applied = applyCompletionFlags(raw, readMarks(FLAGS_KEY));
+    const pins = pruneMarks(readMarks(PINS_KEY), listed, cutoff);
+    const snoozes = activeSnoozes(readSnoozes(), applied.sessions, now);
+    await writeIfChanged(FLAGS_KEY, pruneMarks(applied.flags, listed, cutoff));
+    await writeIfChanged(PINS_KEY, pins);
+    await writeIfChanged(SNOOZES_KEY, snoozes);
+    snapshot = {
+      sessions: sortSessions(applied.sessions),
+      manual: applied.manual,
+      pins: new Map(Object.entries(pins)),
+      snoozes: new Map(
+        Object.entries(snoozes).map(([key, { until }]) => [key, until])
+      ),
+      errors,
+      updatedAt: now,
+    };
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+
+  const collect = async () => {
+    const now = clock();
+    const cutoff = now - options.historyDays() * DAY_MS;
+    const remembered = pruneRemembered(
+      parseRemembered(storage.get(REMEMBERED_KEY)),
+      cutoff
+    );
+    const results = await Promise.all(
+      adapters.map(async (adapter) => {
+        try {
+          const own = Object.values(remembered).filter(
+            (entry) => entry.providerId === adapter.id
+          );
+          return { adapter, snapshot: await adapter.listSessions(own) };
+        } catch {
+          return {
+            adapter,
+            snapshot: { sessions: [], error: "Could not list sessions." },
+          };
+        }
+      })
+    );
+    raw = results.flatMap((result) => result.snapshot.sessions);
+    errors = results.flatMap((result) =>
+      result.snapshot.error === undefined
+        ? []
+        : [`${result.adapter.displayName}: ${result.snapshot.error}`]
+    );
+    log(`Listed ${raw.length} sessions, ${errors.length} errors.`);
+    await writeIfChanged(REMEMBERED_KEY, rememberLive(remembered, raw, now));
+    await publish();
+  };
+
+  /** Polls every adapter once. Concurrent calls share the running poll. */
+  const refresh = (): Promise<void> => {
+    running ??= collect().finally(() => {
+      running = undefined;
+    });
+    return running;
+  };
+
+  const withoutSnooze = (key: string) =>
+    Object.fromEntries(
+      Object.entries(readSnoozes()).filter(([k]) => k !== key)
+    );
+
+  const markCompleted = async (key: string) => {
+    await storage.update(
+      FLAGS_KEY,
+      setMark(readMarks(FLAGS_KEY), key, clock())
+    );
+    await storage.update(SNOOZES_KEY, withoutSnooze(key));
+    await publish();
+  };
+
+  const reopen = async (key: string) => {
+    await storage.update(FLAGS_KEY, clearMark(readMarks(FLAGS_KEY), key));
+    await publish();
+  };
+
+  const pin = async (key: string) => {
+    await storage.update(PINS_KEY, setMark(readMarks(PINS_KEY), key, clock()));
+    await publish();
+  };
+
+  const unpin = async (key: string) => {
+    await storage.update(PINS_KEY, clearMark(readMarks(PINS_KEY), key));
+    await publish();
+  };
+
+  const snooze = async (key: string, until: number) => {
+    const next: Snoozes = { ...readSnoozes(), [key]: { at: clock(), until } };
+    await storage.update(SNOOZES_KEY, next);
+    await publish();
+  };
+
+  const unsnooze = async (key: string) => {
+    await storage.update(SNOOZES_KEY, withoutSnooze(key));
+    await publish();
+  };
+
+  const onChange = (listener: () => void) => {
+    listeners.add(listener);
+    return { dispose: () => listeners.delete(listener) };
+  };
+
+  return {
+    refresh,
+    markCompleted,
+    reopen,
+    pin,
+    unpin,
+    snooze,
+    unsnooze,
+    onChange,
+    snapshot: () => snapshot,
+    find: (key: string) =>
+      snapshot.sessions.find((session) => session.key === key),
+  };
+};
+
+type SessionStore = ReturnType<typeof createSessionStore>;
+
+export type { SessionStore, StateStorage };
+export { createSessionStore };

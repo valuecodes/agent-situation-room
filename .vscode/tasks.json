@@ -1,0 +1,12 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build Agent Situation Room",
+      "type": "shell",
+      "command": "pnpm --filter agent-situation-room build",
+      "group": "build",
+      "problemMatcher": []
+    }
+  ]
+}

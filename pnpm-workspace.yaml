@@ -14,7 +14,12 @@ catalog:
   "@types/node": 26.6.5
   "@types/react": 19.3.0
   "@types/react-dom": 19.3.0
+  # Held to the VS Code API version the extension targets (its
+  # `engines.vscode`). vsce refuses to package when this is newer than that.
+  "@types/vscode": 1.100.0
   "@vitejs/plugin-react": 6.1.2
+  "@vscode/vsce": 4.1.1
+  esbuild: 0.28.2
   knip: 6.41.0
   oxfmt: 0.73.0
   oxlint: 1.88.0
@@ -31,10 +36,12 @@ catalog:
   wrangler: 4.151.0
 
 # Skipped by `pnpm up --latest`. `@types/node` must track the Node major in
-# `.nvmrc`, so bump it by hand within that line.
+# `.nvmrc`, and `@types/vscode` the extension's `engines.vscode`, so bump them
+# by hand.
 updateConfig:
   ignoreDependencies:
     - "@types/node"
+    - "@types/vscode"
 
 # Makes `pnpm add` / `pnpm update` use the catalog and reject conflicting
 # versions. Plain `pnpm install` never evaluates it, so it is an authoring
@@ -49,7 +56,8 @@ allowBuilds:
   # Installs Tailwind 4's native binary. Without it Tailwind silently emits no
   # styles, and `pnpm build` still passes.
   "@tailwindcss/oxide": true
-  # Still used by Vite's dependency pre-bundling and Vitest's transforms.
+  # Still used by Vite's dependency pre-bundling and Vitest's transforms, and
+  # bundles the VS Code extension (apps/vscode-extension).
   esbuild: true
   # Wrangler's local runtime (playground deploy). Its binary ships in the
   # optional @cloudflare/workerd-<platform> package, so the postinstall (a check
@@ -57,6 +65,10 @@ allowBuilds:
   # assets never runs workerd. It has to be listed, even as false, or the
   # install fails with ERR_PNPM_IGNORED_BUILDS.
   workerd: false
+  # Pulled in by @vscode/vsce for signing marketplace publishes. Building the
+  # local .vsix (`package` script) does not sign, so its install script is not
+  # needed and stays blocked.
+  "@vscode/vsce-sign": false
 
 # pnpm already fails the install when the root `engines.node` doesn't match.
 # This also refuses any non-optional dependency whose own `engines` excludes

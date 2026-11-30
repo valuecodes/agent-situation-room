@@ -1,0 +1,13 @@
+{
+  // The dashboard script runs inside the webview (a browser context): DOM
+  // libs, no Node or `vscode` types. It lives next to the sources so oxlint's
+  // type-aware rules (nearest tsconfig.json) resolve these files through it.
+  // It shares only plain-TS modules (messages, types) with the extension host.
+  "extends": "@repo/typescript/base.json",
+  "include": ["."],
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": [],
+    "paths": { "~/*": ["../*"] }
+  }
+}
