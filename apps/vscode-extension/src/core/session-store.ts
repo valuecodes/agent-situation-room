@@ -104,8 +104,8 @@ const createSessionStore = (options: StoreOptions) => {
     await writeIfChanged(FLAGS_KEY, pruneMarks(applied.flags, listed, cutoff));
     await writeIfChanged(PINS_KEY, pins);
     await writeIfChanged(SNOOZES_KEY, snoozes);
-    // Read and write the order with no await in between, so a reorder made
-    // while this publish waited on storage is not written over.
+    // Reorders are queued with publishes (see `serialized`), so this read
+    // sees every move made before it.
     const order = updateOrder(
       parseOrder(storage.get(ORDER_KEY)),
       byActivity(applied.sessions).map((session) => session.key),
@@ -128,11 +128,14 @@ const createSessionStore = (options: StoreOptions) => {
     }
   };
 
-  const publish = (): Promise<void> => {
-    const run = publishing.then(publishNow);
+  /** Runs `task` after every queued publish and order change. */
+  const serialized = (task: () => Promise<void>): Promise<void> => {
+    const run = publishing.then(task);
     publishing = run.catch(() => undefined);
     return run;
   };
+
+  const publish = (): Promise<void> => serialized(publishNow);
 
   const collect = async () => {
     const now = clock();
@@ -215,10 +218,15 @@ const createSessionStore = (options: StoreOptions) => {
     await publish();
   };
 
-  /** Moves `key` just before or after `target` in the user's order. */
+  /**
+   * Moves `key` just before or after `target` in the user's order. Queued
+   * with the publishes, so a poll's order write can never land after it.
+   */
   const reorder = async (key: string, target: string, place: Place) => {
-    const order = parseOrder(storage.get(ORDER_KEY));
-    await storage.update(ORDER_KEY, moveKey(order, key, target, place));
+    await serialized(async () => {
+      const order = parseOrder(storage.get(ORDER_KEY));
+      await storage.update(ORDER_KEY, moveKey(order, key, target, place));
+    });
     await publish();
   };
 

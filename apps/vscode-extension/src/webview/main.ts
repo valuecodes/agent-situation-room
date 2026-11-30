@@ -168,13 +168,17 @@ const render = () => {
     filterRows(state.rows, filters, state.currentProject),
     Date.now()
   );
-  // Keep the keyboard on the row just moved with Alt+Up/Down.
+  // Keep the keyboard on the row just moved with Alt+Up/Down, unless focus
+  // went somewhere else meanwhile (the rebuild leaves it on the body).
   if (focusKey !== undefined) {
     const grip = [...sections.querySelectorAll<HTMLElement>(".grip")].find(
       (node) => node.dataset.key === focusKey
     );
     focusKey = undefined;
-    grip?.focus();
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      grip?.focus();
+    }
   }
 };
 
@@ -313,10 +317,15 @@ sections.addEventListener("dragstart", (event) => {
 });
 
 sections.addEventListener("dragover", (event) => {
+  if (dragging === undefined) {
+    return;
+  }
+  clearDropMarks();
+  // Anywhere but a row of the same section is no target: forget the last one.
+  drop = undefined;
   const item = rowOf(event.target);
   const key = item?.dataset.key;
   if (
-    dragging === undefined ||
     item === null ||
     key === undefined ||
     item.parentElement !== dragging.item.parentElement
@@ -327,9 +336,7 @@ sections.addEventListener("dragover", (event) => {
   if (event.dataTransfer !== null) {
     event.dataTransfer.dropEffect = "move";
   }
-  clearDropMarks();
   if (key === dragging.key) {
-    drop = undefined;
     return;
   }
   const box = item.getBoundingClientRect();
@@ -344,7 +351,8 @@ sections.addEventListener("drop", (event) => {
     return;
   }
   event.preventDefault();
-  if (drop !== undefined) {
+  // Only onto the row the last dragover marked.
+  if (drop !== undefined && rowOf(event.target)?.dataset.key === drop.target) {
     reorder(dragging.key, drop.target, drop.place);
   }
 });

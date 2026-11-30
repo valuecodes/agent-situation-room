@@ -111,13 +111,12 @@ describe("createSessionStore", () => {
         await memory.storage.update(key, value);
       },
     };
-    const { adapter } = fakeAdapter(() => ({
-      sessions: [
-        session({ key: "k1", lastActivity: 10 }),
-        session({ key: "k2", lastActivity: 5 }),
-        session({ key: "k3", lastActivity: 1 }),
-      ],
-    }));
+    const sessions = [
+      session({ key: "k1", lastActivity: 10 }),
+      session({ key: "k2", lastActivity: 5 }),
+      session({ key: "k3", lastActivity: 1 }),
+    ];
+    const { adapter } = fakeAdapter(() => ({ sessions }));
     const store = createSessionStore({
       adapters: [adapter],
       storage: slow,
@@ -125,11 +124,15 @@ describe("createSessionStore", () => {
       now: () => 1000,
     });
     await store.refresh();
+    // The next poll writes the order too (a new session), while the move
+    // is in flight.
+    sessions.push(session({ key: "k4", lastActivity: 2 }));
     const poll = store.refresh();
     const move = store.reorder("k3", "k1", "before");
     await Promise.all([poll, move]);
     await store.refresh();
     expect(store.snapshot().sessions.map((s) => s.key)).toStrictEqual([
+      "k4",
       "k3",
       "k1",
       "k2",
