@@ -71,8 +71,10 @@ describe("tab tracker", () => {
   it("keeps one session per tab", () => {
     const { tracker } = setup();
     const tab = { label: "A" };
-    tracker.bind("a", tab);
-    tracker.bind("b", tab);
+    tracker.expect("a", labelIs("A"));
+    tracker.observe(tab);
+    tracker.expect("b", labelIs("A"));
+    tracker.observe(tab);
     expect(tracker.get("a")).toBeUndefined();
     expect(tracker.keyOf(tab)).toBe("b");
   });
@@ -80,7 +82,8 @@ describe("tab tracker", () => {
   it("forgets closed tabs", () => {
     const { tracker } = setup();
     const tab = { label: "A" };
-    tracker.bind("a", tab);
+    tracker.expect("a", labelIs("A"));
+    tracker.observe(tab);
     tracker.forget(tab);
     expect(tracker.get("a")).toBeUndefined();
     expect(tracker.keyOf(tab)).toBeUndefined();

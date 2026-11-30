@@ -201,7 +201,8 @@ an Extension Development Host. Manual checks:
   read again first, and a running chat (or an unreadable status) is left
   open. Then it closes the tab that opened or gained focus, with the chat's
   label, within 5 seconds of **Open Chat** (still recognised after a rename,
-  until the window reloads or the tab moves to another group). Otherwise it
+  until the window reloads or the tab moves to another group; a chat whose
+  tab was already focused is not tracked). Otherwise it
   closes the only chat tab with the conversation's label, and only when no
   other listed conversation would get the same label. Chats in the Claude
   sidebar or in other windows are never closed. If a Claude Code update

@@ -165,15 +165,17 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         return;
       }
       case "markCompleted": {
-        await store.markCompleted(session.key);
         if (adapter.closeChat === undefined || !options.closeChatOnDone()) {
+          await store.markCompleted(session.key);
           return;
         }
-        // Closing a running chat would stop its turn, so check the status
-        // again first; when it cannot be read, leave the chat open.
+        // Closing a running chat would stop its turn, so read the live status
+        // again first, before the Done mark hides it behind "completed". When
+        // it cannot be read, leave the chat open.
         await store.refresh();
         const fresh = store.find(session.key);
         const { sessions, errors } = store.snapshot();
+        await store.markCompleted(session.key);
         if (fresh === undefined || fresh.status === "in-progress") {
           options.log("Done: chat is running or gone, left open.");
         } else if (errors.length > 0) {

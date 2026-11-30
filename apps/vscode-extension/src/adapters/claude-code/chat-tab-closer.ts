@@ -25,6 +25,15 @@ const chatTabs = (): vscode.Tab[] =>
 const focusedTab = (): vscode.Tab | undefined =>
   vscode.window.tabGroups.activeTabGroup.activeTab;
 
+/** False when the tab was already gone or VS Code refused to close it. */
+const closeTab = async (tab: vscode.Tab): Promise<boolean> => {
+  try {
+    return await vscode.window.tabGroups.close(tab, true);
+  } catch {
+    return false;
+  }
+};
+
 const createChatTabCloser = () => {
   const tracker = createTabTracker<vscode.Tab>();
   let lastFocused = focusedTab();
@@ -64,10 +73,11 @@ const createChatTabCloser = () => {
     if (label === undefined) {
       return;
     }
-    // Opening the chat already in focus moves nothing, so bind it now.
+    // A focused chat tab with this label may be this chat (opening it moves
+    // nothing) or another with the same title: neither can be told apart, so
+    // leave it to the title match on Done.
     const tab = focusedTab();
     if (tab !== undefined && isChatTab(tab) && tab.label === label) {
-      tracker.bind(session.key, tab);
       return;
     }
     tracker.expect(session.key, (candidate) => candidate.label === label);
@@ -81,8 +91,7 @@ const createChatTabCloser = () => {
     const tabs = chatTabs();
     const tracked = tracker.get(session.key);
     if (tracked !== undefined && tabs.includes(tracked)) {
-      await vscode.window.tabGroups.close(tracked, true);
-      return "tracked";
+      return (await closeTab(tracked)) ? "tracked" : "none";
     }
     // A label shared with another listed conversation identifies nothing.
     const label = chatTabLabel(session.title);
@@ -102,8 +111,7 @@ const createChatTabCloser = () => {
     if (match === undefined) {
       return "none";
     }
-    await vscode.window.tabGroups.close(match, true);
-    return "title";
+    return (await closeTab(match)) ? "title" : "none";
   };
 
   return {

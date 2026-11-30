@@ -54,8 +54,6 @@ const createTabTracker = <Tab>(clock: Clock = Date.now) => {
         pending = undefined;
       }
     },
-    /** Binds a tab known to show this session (no pending open needed). */
-    bind,
     get: (key: string) => tabsByKey.get(key),
     keyOf,
     forget: (tab: Tab) => {
