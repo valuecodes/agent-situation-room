@@ -27,19 +27,6 @@ const canOpen = (session: AgentSession): OpenCheck => {
       reason: "The Claude Code extension is not installed in this window.",
     };
   }
-  if (session.sessionId === undefined) {
-    return {
-      kind: "none",
-      reason: "Claude Code has not reported a session ID yet.",
-    };
-  }
-  if (!session.resumable) {
-    return {
-      kind: "none",
-      // Opening it would start a fresh conversation instead.
-      reason: "No messages yet, nothing to open.",
-    };
-  }
   const { projectPath } = session;
   if (projectPath === undefined) {
     return { kind: "none", reason: "The project folder is unknown." };
@@ -60,9 +47,6 @@ const canOpen = (session: AgentSession): OpenCheck => {
 
 /** Documented handler: focuses the tab if open, otherwise resumes it. */
 const open = async (session: AgentSession) => {
-  if (session.sessionId === undefined) {
-    return;
-  }
   const uri = vscode.Uri.from({
     scheme: vscode.env.uriScheme,
     authority: CLAUDE_EXTENSION_ID,
@@ -96,9 +80,14 @@ const openFolder = async (session: AgentSession) => {
  * Claude Code appends to a session's transcript whenever its state moves
  * (a reply finishes, a permission prompt or question appears, a tool runs).
  * Watching those files, for change events only, lets the dashboard refresh
- * right away. Nothing is read here.
+ * right away. Nothing is read here. A new transcript also drops the cached
+ * directory scan, so a new chat shows up without waiting for the rescan.
  */
-const watchTranscripts = (configDir: string, onActivity: () => void) => {
+const watchTranscripts = (
+  configDir: string,
+  onActivity: () => void,
+  onCreate: () => void
+) => {
   const watcher = vscode.workspace.createFileSystemWatcher(
     new vscode.RelativePattern(
       vscode.Uri.file(join(configDir, "projects")),
@@ -107,7 +96,10 @@ const watchTranscripts = (configDir: string, onActivity: () => void) => {
   );
   const subscriptions = [
     watcher,
-    watcher.onDidCreate(onActivity),
+    watcher.onDidCreate(() => {
+      onCreate();
+      onActivity();
+    }),
     watcher.onDidChange(onActivity),
     watcher.onDidDelete(onActivity),
   ];
@@ -124,7 +116,8 @@ const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
   const configDir = resolveConfigDir();
   const transcripts = createTranscriptReader({ configDir });
   return {
-    watch: (onActivity) => watchTranscripts(configDir, onActivity),
+    watch: (onActivity) =>
+      watchTranscripts(configDir, onActivity, transcripts.invalidate),
     id: PROVIDER_ID,
     displayName: "Claude Code",
     listSessions: (remembered) => {

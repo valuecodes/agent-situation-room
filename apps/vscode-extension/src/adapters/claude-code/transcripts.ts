@@ -3,20 +3,32 @@ import { lstat, open, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import type {
+  Found,
+  TranscriptMeta,
+} from "~/adapters/claude-code/transcript-lines";
+import { foldLines, toMeta } from "~/adapters/claude-code/transcript-lines";
+
 // Claude Code documents transcripts at
 // `<config dir>/projects/<cwd with non-alphanumerics replaced by '-'>/<session-id>.jsonl`
 // (code.claude.com/docs/en/sessions). The file *contents* are documented as
 // internal and unstable, so they are read only while `history.enabled` is on
-// (titles and history), in small capped chunks, and only for a title and a
-// working directory.
+// (titles and history), capped, and only for a title, the first prompt (shown
+// until a title exists, never stored) and a working directory.
+//
+// Claude Code appends its generated `ai-title` after the first reply, often
+// hundreds of KB in, and appends it again as the chat goes on. So a file is
+// read once (small ones whole, large ones head plus a 4 MB tail), then only
+// the bytes appended since.
 
 type TranscriptFile = { sessionId: string; path: string; mtimeMs: number };
-type TranscriptMeta = {
-  /** A title the user set (e.g. `/rename`). */
-  customTitle?: string;
-  /** Claude Code's generated title (or an older summary). */
-  generatedTitle?: string;
-  cwd?: string;
+
+type ScanState = {
+  ino: number;
+  mtimeMs: number;
+  /** Bytes consumed, always at a line boundary. */
+  offset: number;
+  found: Found;
 };
 
 type ReaderOptions = {
@@ -28,11 +40,17 @@ type ReaderOptions = {
 
 const UUID_FILE =
   /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i;
-const CHUNK_BYTES = 16 * 1024;
+/** Files up to this size are read whole on first sight. */
+const WHOLE_FILE_BYTES = 1024 * 1024;
+/** The head of a larger file, for its working directory and first prompt. */
+const HEAD_BYTES = 64 * 1024;
+/** The tail of a larger file read on first sight. Claude Code repeats its
+ * `ai-title` every 40-150 KB, so this nearly always holds the latest one. */
+const TAIL_BYTES = 4 * 1024 * 1024;
+/** Growth beyond this is not read as an append but as a fresh look. */
+const MAX_APPEND_BYTES = TAIL_BYTES;
 const MAX_PROJECT_DIRS = 2000;
 const MAX_INDEXED_FILES = 20_000;
-const MAX_TITLE = 200;
-const MAX_CWD = 4096;
 
 const resolveConfigDir = (env: NodeJS.ProcessEnv = process.env): string => {
   const custom = env.CLAUDE_CONFIG_DIR;
@@ -65,80 +83,129 @@ const plainDirectory = async (path: string): Promise<boolean> => {
   }
 };
 
-const readRecord = (line: string): Record<string, unknown> | undefined => {
-  try {
-    const value: unknown = JSON.parse(line);
-    return typeof value === "object" && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
-};
+type Handle = Awaited<ReturnType<typeof open>>;
 
-const TITLE_FIELDS: [type: string, field: string][] = [
-  ["custom-title", "customTitle"],
-  ["ai-title", "aiTitle"],
-  ["summary", "summary"],
-];
-
-/** Extracts titles and cwd from complete JSONL lines, best effort. The last
- * occurrence of each title type wins. */
-const extractMeta = (lines: string[]): TranscriptMeta => {
-  let cwd: string | undefined;
-  const titles = new Map<string, string>();
-  for (const line of lines) {
-    const record = readRecord(line);
-    if (record === undefined) {
-      continue;
-    }
-    if (cwd === undefined && typeof record.cwd === "string") {
-      cwd = record.cwd.length <= MAX_CWD ? record.cwd : undefined;
-    }
-    for (const [type, field] of TITLE_FIELDS) {
-      const value = record[field];
-      if (record.type === type && typeof value === "string" && value.trim()) {
-        titles.set(type, value.trim().slice(0, MAX_TITLE));
-      }
-    }
+/**
+ * Reads `[start, end)` and returns its complete lines. A range that starts
+ * mid-file drops everything up to its first newline (a possibly cut line).
+ * `end` is where the last complete line ends, so a line still being written
+ * is read again next time.
+ */
+const readLines = async (handle: Handle, start: number, end: number) => {
+  const from = Math.max(0, start - 1); // one byte back: is `start` a line start?
+  const buffer = Buffer.alloc(Math.max(0, end - from));
+  const { bytesRead } = await handle.read(buffer, 0, buffer.length, from);
+  const data = buffer.subarray(0, bytesRead);
+  const last = data.lastIndexOf(0x0a);
+  if (last < 0) {
+    return { lines: [], end: start };
   }
+  const first = from < start ? data.indexOf(0x0a) + 1 : 0;
+  const text = data.subarray(first, last).toString("utf8");
   return {
-    customTitle: titles.get("custom-title"),
-    generatedTitle: titles.get("ai-title") ?? titles.get("summary"),
-    cwd,
+    lines: first > last ? [] : text.split("\n"),
+    end: from + last + 1,
   };
 };
 
-/** Reads the first and last chunk of a transcript without following links. */
-const readTranscriptMeta = async (path: string): Promise<TranscriptMeta> => {
+/**
+ * A first look: small files whole; larger ones read the head (cwd and first
+ * prompt) plus the whole tail window, so a custom title anywhere in it still
+ * wins over a later generated one.
+ */
+const firstLook = async (
+  handle: Handle,
+  size: number,
+  known: Found
+): Promise<{ found: Found; offset: number }> => {
+  if (size <= WHOLE_FILE_BYTES) {
+    const whole = await readLines(handle, 0, size);
+    return { found: foldLines(known, whole.lines), offset: whole.end };
+  }
+  let found = known;
+  if (found.cwd === undefined || found.firstPrompt === undefined) {
+    const head = await readLines(handle, 0, HEAD_BYTES);
+    // Only what the head is for: its titles may be stale.
+    const fromHead = foldLines({}, head.lines);
+    found = {
+      ...found,
+      cwd: found.cwd ?? fromHead.cwd,
+      firstPrompt: found.firstPrompt ?? fromHead.firstPrompt,
+    };
+  }
+  const tail = await readLines(
+    handle,
+    Math.max(HEAD_BYTES, size - TAIL_BYTES),
+    size
+  );
+  return { found: foldLines(found, tail.lines), offset: tail.end };
+};
+
+/** Opens a transcript read-only without following a symlink. */
+const openTranscript = (path: string) => {
   // O_NOFOLLOW refuses a symlink swapped in after the index was built. It is
   // missing on Windows, where the earlier lstat checks remain the guard.
   const noFollow = "O_NOFOLLOW" in constants ? constants.O_NOFOLLOW : 0;
-  const flags = constants.O_RDONLY | noFollow;
-  const handle = await open(path, flags);
+  return open(path, constants.O_RDONLY | noFollow);
+};
+
+/**
+ * Brings `prior` up to date: reads only the appended bytes when the file grew
+ * by appends (same inode, not shrunk, growth within `MAX_APPEND_BYTES`),
+ * otherwise takes a first look, which needs `allowFirstLook`. Returns
+ * `undefined` when a first look was needed but not allowed.
+ */
+const scanTranscript = async (
+  path: string,
+  prior: ScanState | undefined,
+  allowFirstLook: boolean
+): Promise<{ state: ScanState; firstLook: boolean } | undefined> => {
+  const handle = await openTranscript(path);
   try {
     const stats = await handle.stat();
     if (!stats.isFile()) {
-      return {};
+      throw new Error("Not a regular file");
     }
-    const headLength = Math.min(CHUNK_BYTES, stats.size);
-    const head = Buffer.alloc(headLength);
-    await handle.read(head, 0, headLength, 0);
-    const headLines = head.toString("utf8").split("\n");
-    if (stats.size > headLength) {
-      headLines.pop(); // possibly cut mid-line
+    const { ino, mtimeMs, size } = stats;
+    const appendOnly =
+      prior !== undefined &&
+      prior.ino === ino &&
+      size >= prior.offset &&
+      size - prior.offset <= MAX_APPEND_BYTES;
+    if (appendOnly) {
+      const appended = await readLines(handle, prior.offset, size);
+      return {
+        state: {
+          ino,
+          mtimeMs,
+          offset: appended.end,
+          found: foldLines(prior.found, appended.lines),
+        },
+        firstLook: false,
+      };
     }
-    let tailLines: string[] = [];
-    if (stats.size > headLength) {
-      const start = Math.max(headLength, stats.size - CHUNK_BYTES);
-      const tail = Buffer.alloc(stats.size - start);
-      await handle.read(tail, 0, tail.length, start);
-      tailLines = tail.toString("utf8").split("\n").slice(1);
+    if (!allowFirstLook) {
+      return undefined;
     }
-    return extractMeta([...headLines, ...tailLines]);
+    // Same file grown a lot: keep its prompt and cwd. Replaced: start over.
+    const known: Found =
+      prior !== undefined && prior.ino === ino && size >= prior.offset
+        ? { cwd: prior.found.cwd, firstPrompt: prior.found.firstPrompt }
+        : {};
+    const look = await firstLook(handle, size, known);
+    return {
+      state: { ino, mtimeMs, offset: look.offset, found: look.found },
+      firstLook: true,
+    };
   } finally {
     await handle.close();
   }
+};
+
+/** A one-off first look at a transcript (tests and tools). */
+const readTranscriptMeta = async (path: string): Promise<TranscriptMeta> => {
+  const result = await scanTranscript(path, undefined, true);
+  return toMeta(result?.state.found ?? {});
 };
 
 const createTranscriptReader = (options: ReaderOptions) => {
@@ -150,10 +217,7 @@ const createTranscriptReader = (options: ReaderOptions) => {
   let indexing: Promise<void> | undefined;
   let allFiles: TranscriptFile[] = [];
   let statedAt = Number.NEGATIVE_INFINITY;
-  const metaCache = new Map<
-    string,
-    { mtimeMs: number; meta: TranscriptMeta }
-  >();
+  const states = new Map<string, ScanState>();
 
   /** The real projects root; every path below it is built from it. */
   const projectsRoot = async (): Promise<string | undefined> => {
@@ -252,28 +316,50 @@ const createTranscriptReader = (options: ReaderOptions) => {
   };
 
   /**
-   * Best-effort title and cwd (`history.enabled` only). Never throws. Uncached
-   * files cost one unit of `budget` (two chunks of 16 KB); once it is spent,
-   * the rest wait for a later poll.
+   * Best-effort titles, first prompt and cwd (`history.enabled` only). Never
+   * throws. Appends to a file already seen are always read; a first look
+   * (at most about 5 MB) costs one unit of `budget`. Without budget, the
+   * last known meta (or nothing) is returned and the look waits for a later
+   * poll.
    */
   const meta = async (
     file: TranscriptFile,
-    budget: { reads: number }
+    budget: { looks: number }
   ): Promise<TranscriptMeta> => {
-    const cached = metaCache.get(file.path);
-    if (cached?.mtimeMs === file.mtimeMs) {
-      return cached.meta;
+    const prior = states.get(file.path);
+    if (prior?.mtimeMs === file.mtimeMs) {
+      return toMeta(prior.found);
     }
-    if (budget.reads <= 0) {
+    // Reserved before any await: callers run these concurrently.
+    const allowFirstLook = budget.looks > 0;
+    if (allowFirstLook) {
+      budget.looks -= 1;
+    } else if (prior === undefined) {
       return {};
     }
-    budget.reads -= 1;
-    const result = await readTranscriptMeta(file.path).catch(() => ({}));
-    metaCache.set(file.path, { mtimeMs: file.mtimeMs, meta: result });
-    return result;
+    try {
+      const result = await scanTranscript(file.path, prior, allowFirstLook);
+      if (allowFirstLook && result?.firstLook === false) {
+        budget.looks += 1; // only appends were read
+      }
+      if (result === undefined) {
+        return toMeta(prior?.found ?? {});
+      }
+      states.set(file.path, result.state);
+      return toMeta(result.state.found);
+    } catch {
+      states.delete(file.path);
+      return {};
+    }
   };
 
-  return { find, listRecent, meta };
+  /** Forgets the cached directory scan, e.g. when a transcript is created. */
+  const invalidate = () => {
+    indexedAt = Number.NEGATIVE_INFINITY;
+    statedAt = Number.NEGATIVE_INFINITY;
+  };
+
+  return { find, listRecent, meta, invalidate };
 };
 
 type TranscriptReader = ReturnType<typeof createTranscriptReader>;
@@ -282,7 +368,6 @@ export type { TranscriptFile, TranscriptReader };
 export {
   createTranscriptReader,
   encodeProjectDir,
-  extractMeta,
   readTranscriptMeta,
   resolveConfigDir,
 };

@@ -2,6 +2,7 @@ import { basename } from "node:path";
 
 import type { CliResult } from "~/adapters/claude-code/agents-cli";
 import { isLiveEntry, mapClaudeStatus } from "~/adapters/claude-code/status";
+import type { TranscriptMeta } from "~/adapters/claude-code/transcript-lines";
 import type { TranscriptReader } from "~/adapters/claude-code/transcripts";
 import type {
   AdapterSnapshot,
@@ -19,10 +20,9 @@ type CollectOptions = {
 
 const PROVIDER_ID = "claude-code";
 const MAX_HISTORY_FILES = 200;
-// 32 files x 2 chunks x 16 KB = at most 1 MB of new transcript reads a poll.
-const READS_PER_POLL = 32;
-
-const NEW_SESSION_TITLE = "New session";
+// First looks at transcripts not seen before (about 5 MB at most each);
+// appends to transcripts already seen are always read.
+const FIRST_LOOKS_PER_POLL = 16;
 
 const sessionKey = (sessionId: string) => `${PROVIDER_ID}:${sessionId}`;
 const fallbackTitle = (sessionId: string) => `Session ${sessionId.slice(0, 8)}`;
@@ -34,10 +34,7 @@ const fallbackTitle = (sessionId: string) => `Session ${sessionId.slice(0, 8)}`;
  */
 const isPlaceholderTitle = (session: AgentSession): boolean => {
   const { title, sessionId, projectPath } = session;
-  if (
-    title === NEW_SESSION_TITLE ||
-    (sessionId !== undefined && title === fallbackTitle(sessionId))
-  ) {
+  if (title === fallbackTitle(sessionId)) {
     return true;
   }
   const folder = basename(projectPath ?? "")
@@ -54,31 +51,26 @@ const fromCli = (cli: CliResult): AgentSession[] => {
   if (!cli.ok) {
     return [];
   }
-  return cli.entries.map((entry) => {
-    const mapped = mapClaudeStatus(entry);
+  // Without a session ID there is no transcript yet: nothing to show or open.
+  return cli.entries.flatMap((entry) => {
     const { sessionId } = entry;
-    return {
-      key:
-        sessionId === undefined
-          ? `${PROVIDER_ID}:pid:${entry.pid ?? entry.cwd}`
-          : sessionKey(sessionId),
-      providerId: PROVIDER_ID,
-      sessionId,
-      title:
-        entry.name ??
-        (sessionId === undefined
-          ? NEW_SESSION_TITLE
-          : fallbackTitle(sessionId)),
-      projectPath: entry.cwd,
-      lastActivity: entry.startedAt,
-      status: mapped.status,
-      statusDetail:
-        sessionId === undefined
-          ? (mapped.detail ?? "No session ID reported yet")
-          : mapped.detail,
-      live: isLiveEntry(entry),
-      resumable: false,
-    };
+    if (sessionId === undefined) {
+      return [];
+    }
+    const mapped = mapClaudeStatus(entry);
+    return [
+      {
+        key: sessionKey(sessionId),
+        providerId: PROVIDER_ID,
+        sessionId,
+        title: entry.name ?? fallbackTitle(sessionId),
+        projectPath: entry.cwd,
+        lastActivity: entry.startedAt,
+        status: mapped.status,
+        statusDetail: mapped.detail,
+        live: isLiveEntry(entry),
+      },
+    ];
   });
 };
 
@@ -95,13 +87,16 @@ const fromRemembered = (
   status: "unknown",
   statusDetail: detail,
   live: false,
-  resumable: false,
 });
+
+/** The best title a transcript offers, or `undefined`. */
+const transcriptTitle = (meta: TranscriptMeta) =>
+  meta.customTitle ?? meta.generatedTitle;
 
 const addHistory = async (
   sessions: Map<string, AgentSession>,
   options: CollectOptions,
-  budget: { reads: number }
+  budget: { looks: number }
 ) => {
   const files = await options.transcripts.listRecent(
     options.history.sinceMs,
@@ -118,48 +113,53 @@ const addHistory = async (
       providerId: PROVIDER_ID,
       sessionId: file.sessionId,
       title:
-        meta.customTitle ??
-        meta.generatedTitle ??
+        transcriptTitle(meta) ??
+        meta.firstPrompt ??
         fallbackTitle(file.sessionId),
       projectPath: meta.cwd,
       lastActivity: file.mtimeMs,
       status: "unknown",
       statusDetail: "From transcript history",
       live: false,
-      resumable: true,
     });
   }
 };
 
 /**
- * A session can be resumed only when its transcript exists: otherwise the
- * Claude Code URI handler would start a fresh conversation instead. With
- * `titles.read` (`history.enabled`), a placeholder title is replaced by
- * the conversation's own title from the transcript.
+ * Keeps a session only when its transcript exists: before the first message
+ * there is nothing to open (the Claude Code URI handler would start a fresh
+ * conversation instead) and no title. With `titles.read`
+ * (`history.enabled`), a placeholder title is replaced by the conversation's
+ * own title, or until it has one by its first prompt. The prompt is shown
+ * only: `rememberTitle` keeps the placeholder for storage.
  */
 const withTranscript = async (
   session: AgentSession,
   transcripts: TranscriptReader,
-  titles: { read: boolean; budget: { reads: number } }
-): Promise<AgentSession> => {
-  if (session.sessionId === undefined || session.resumable) {
-    return session;
-  }
+  titles: { read: boolean; budget: { looks: number } }
+): Promise<AgentSession | undefined> => {
   const file = await transcripts.find(session.sessionId, session.projectPath);
   if (file === undefined) {
-    return session;
+    return undefined;
   }
-  let { title } = session;
-  if (titles.read && isPlaceholderTitle(session)) {
-    const meta = await transcripts.meta(file, titles.budget);
-    title = meta.customTitle ?? meta.generatedTitle ?? title;
+  const lastActivity = Math.max(file.mtimeMs, session.lastActivity ?? 0);
+  if (!titles.read || !isPlaceholderTitle(session)) {
+    return { ...session, lastActivity };
   }
-  return {
-    ...session,
-    title,
-    resumable: true,
-    lastActivity: Math.max(file.mtimeMs, session.lastActivity ?? 0),
-  };
+  const meta = await transcripts.meta(file, titles.budget);
+  const title = transcriptTitle(meta);
+  if (title !== undefined) {
+    return { ...session, title, lastActivity };
+  }
+  if (meta.firstPrompt !== undefined) {
+    return {
+      ...session,
+      title: meta.firstPrompt,
+      rememberTitle: session.title,
+      lastActivity,
+    };
+  }
+  return { ...session, lastActivity };
 };
 
 /** Merges live CLI entries, remembered sessions and transcript history. */
@@ -180,8 +180,8 @@ const collectClaudeSessions = async (
       sessions.set(entry.key, fromRemembered(entry, staleDetail));
     }
   }
-  // One read budget per poll, shared by titles and history.
-  const budget = { reads: READS_PER_POLL };
+  // One budget per poll, shared by titles and history.
+  const budget = { looks: FIRST_LOOKS_PER_POLL };
   const resolved = await Promise.all(
     [...sessions.values()].map((session) =>
       withTranscript(session, options.transcripts, {
@@ -190,7 +190,11 @@ const collectClaudeSessions = async (
       })
     )
   );
-  const merged = new Map(resolved.map((session) => [session.key, session]));
+  const merged = new Map(
+    resolved
+      .filter((session) => session !== undefined)
+      .map((session) => [session.key, session])
+  );
   if (options.history.enabled) {
     await addHistory(merged, options, budget).catch(() => undefined);
   }
