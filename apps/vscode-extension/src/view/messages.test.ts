@@ -24,6 +24,29 @@ describe("parseWebviewMessage", () => {
     ).toStrictEqual({ type: "openFolder", key: "k" });
   });
 
+  it("accepts a reorder with two keys and a place", () => {
+    expect(
+      parseWebviewMessage({
+        type: "reorder",
+        key: "a",
+        target: "b",
+        place: "after",
+        path: "/etc",
+      })
+    ).toStrictEqual({ type: "reorder", key: "a", target: "b", place: "after" });
+  });
+
+  it("rejects a reorder with a bad target or place", () => {
+    const base = { type: "reorder", key: "a", target: "b", place: "before" };
+    expect(parseWebviewMessage({ ...base, target: "" })).toBeUndefined();
+    expect(
+      parseWebviewMessage({ ...base, target: "k".repeat(201) })
+    ).toBeUndefined();
+    expect(parseWebviewMessage({ ...base, target: 5 })).toBeUndefined();
+    expect(parseWebviewMessage({ ...base, place: "top" })).toBeUndefined();
+    expect(parseWebviewMessage({ ...base, key: undefined })).toBeUndefined();
+  });
+
   it("rejects unknown types and bad keys", () => {
     expect(parseWebviewMessage({ type: "exec", key: "k" })).toBeUndefined();
     expect(parseWebviewMessage({ type: "open" })).toBeUndefined();

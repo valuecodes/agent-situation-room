@@ -36,17 +36,11 @@ type SectionInfo = {
 /** Sections, top to bottom. */
 const SECTIONS: SectionInfo[] = [
   { section: "pinned", label: "Pinned", hint: "Kept on top" },
+  // Holds both groups, so its header stays neutral like Pinned.
   {
     section: "active",
     label: "Active",
-    hint: "Waiting for you: approval, an answer or a review",
-    bucket: "attention",
-  },
-  {
-    section: "working",
-    label: "Working",
-    hint: "Agents working right now",
-    bucket: "running",
+    hint: "Your conversations: waiting for you or working",
   },
   {
     section: "snoozed",
@@ -137,21 +131,15 @@ const filterRows = (
   );
 
 /**
- * Rows per section, in section order, skipping empty ones. Rows arrive
- * newest activity first, so a session that just finished or asked for you
- * lands at the top of Active. Pinned keep their pin order; snoozed wake
- * soonest first.
+ * Rows per section, in section order, skipping empty ones. Rows arrive in
+ * the user's order (new ones on top, then where they were dragged), so a
+ * status change never moves a row.
  */
 const groupRows = (
   rows: SessionRow[]
 ): (SectionInfo & { rows: SessionRow[] })[] =>
   SECTIONS.map((info) => {
     const inSection = rows.filter((row) => row.section === info.section);
-    if (info.section === "pinned") {
-      inSection.sort((a, b) => (a.pinnedAt ?? 0) - (b.pinnedAt ?? 0));
-    } else if (info.section === "snoozed") {
-      inSection.sort((a, b) => (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0));
-    }
     return { ...info, rows: inSection };
   }).filter((group) => group.rows.length > 0);
 

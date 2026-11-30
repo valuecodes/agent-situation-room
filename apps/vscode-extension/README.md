@@ -21,21 +21,24 @@ activity bar badge counts conversations needing attention in every project.
 
 Conversations are grouped into sections, top to bottom:
 
-| Section     | What is in it                                                                                                                                                                                  |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Pinned**  | Conversations you pinned, whatever their state.                                                                                                                                                |
-| **Active**  | Your inbox: waiting for approval, waiting for an answer, finished and ready for review, or stopped running without being marked done (including recent conversations from transcript history). |
-| **Working** | Agents working right now.                                                                                                                                                                      |
-| **Snoozed** | Conversations you postponed. They come back when the snooze ends, or as soon as they ask for you.                                                                                              |
-| **Done**    | Only what you marked **Done**. Collapsed by default.                                                                                                                                           |
+| Section     | What is in it                                                                                                                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Pinned**  | Conversations you pinned, whatever their state.                                                                                                                                                                                                  |
+| **Active**  | Everything still open: agents working right now, and anything waiting for approval, waiting for an answer, finished and ready for review, or stopped running without being marked done (including recent conversations from transcript history). |
+| **Snoozed** | Conversations you postponed. They come back when the snooze ends, or as soon as they ask for you.                                                                                                                                                |
+| **Done**    | Only what you marked **Done**. Collapsed by default.                                                                                                                                                                                             |
 
-Within a section, the most recent activity comes first, so when an agent
-finishes or asks for something it moves from **Working** to the top of
-**Active**. The activity bar badge counts **Active** (kept current while the
-view is hidden only with `pollWhenHidden`).
+The order is stable, so a row never moves under your cursor when its status
+changes. A new conversation appears at the top; after that it stays where it
+is until you move it. Drag a row by its **⋮⋮** handle to reorder it within its
+section, or focus the handle and press **Alt+↑** / **Alt+↓**. The order is kept
+across reloads. Reordering is off while a tile filter is on. The activity bar
+badge counts conversations needing attention (kept current while the view is
+hidden only with `pollWhenHidden`).
 
-Tiles and section headers show the group: orange for Active, green for
-Working, purple for Snoozed and gray for Done. Each row shows its own status,
+Tiles show the group: orange for Needs attention, green for Running, purple
+for Snoozed and gray for Done, and the Snoozed and Done section headers match
+their tiles. Each row shows its own status,
 by urgency: red for permission, orange for a question, blue for ready for
 review, green for working, gray for done or unknown. The dot's shape does not
 rely on color: filled when Claude is blocked on you or working, a hollow ring
@@ -59,7 +62,8 @@ Actions on each conversation:
   after you marked it.
 - **Snooze** hides it until a time you pick (1 hour, 4 hours, tomorrow or next
   week at 09:00); **Wake** ends the snooze early.
-- **Pin** keeps it at the top; **Unpin** returns it to its section.
+- **Pin** keeps it in the Pinned section at the top; **Unpin** returns it to
+  its section.
 
 There is no "Scheduled" count: Claude Code's scheduled tasks are not available
 through any documented local interface.

@@ -168,6 +168,34 @@ select {
   font-size: 0.85em;
 }
 
+/* Drag handle, at the right of the row head. */
+button.grip {
+  margin-left: auto;
+  padding: 0 4px;
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  letter-spacing: -2px;
+  cursor: grab;
+}
+
+button.grip:hover:not(:disabled) {
+  color: var(--vscode-foreground);
+  background: var(--vscode-toolbar-hoverBackground, transparent);
+}
+
+.session.dragging {
+  opacity: 0.5;
+}
+
+/* Where a dragged row will land. */
+.session.drop-before {
+  box-shadow: inset 0 2px 0 var(--vscode-focusBorder);
+}
+
+.session.drop-after {
+  box-shadow: inset 0 -2px 0 var(--vscode-focusBorder);
+}
+
 /* Rows show their own status (tiles and section headers show the group):
    colors ranked by urgency, plus a shape that does not rely on color. */
 .status-permission {

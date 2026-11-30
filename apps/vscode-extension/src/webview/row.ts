@@ -51,14 +51,30 @@ const renderActions = (row: SessionRow) => {
   return actions;
 };
 
-const renderRow = (row: SessionRow, now: number) => {
+/** The drag handle; Alt+Up/Down moves the row from the keyboard. */
+const renderGrip = (row: SessionRow) => {
+  const grip = el("button", "grip", "⋮⋮");
+  grip.type = "button";
+  grip.draggable = true;
+  grip.dataset.key = row.key;
+  grip.title = "Drag to reorder (Alt+↑/↓)";
+  grip.setAttribute("aria-label", `Reorder "${row.title}" (Alt+Up or Down)`);
+  return grip;
+};
+
+/** `reorderable` is false while a tile filter hides some rows. */
+const renderRow = (row: SessionRow, now: number, reorderable: boolean) => {
   // Colored by its own status; tiles and section headers use the group
   // color (see dashboard.css).
   const item = el("li", `session status-${row.status}`);
+  item.dataset.key = row.key;
   const head = el("div", "head");
   const badge = el("span", "status", STATUS_LABELS[row.status]);
   badge.title = row.statusDetail ?? STATUS_LABELS[row.status];
   head.append(el("span", "dot"), badge);
+  if (reorderable) {
+    head.append(renderGrip(row));
+  }
   const title = el("div", "title", row.title);
   title.title = `${row.title} (${row.provider})`;
   const meta = el("div", "meta");
