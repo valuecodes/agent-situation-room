@@ -2,7 +2,7 @@
 name: install-extension
 description: Build, package and install this worktree's Agent Situation Room extension into VS Code, then verify the installed build
 disable-model-invocation: true
-allowed-tools: Bash(git rev-parse:*), Bash(git status:*), Bash(pnpm -C:*), Bash(code --list-extensions:*), Bash(ls:*), Bash(cmp:*)
+allowed-tools: Bash(git rev-parse:*), Bash(git status:*), Bash(pnpm -C * install --frozen-lockfile), Bash(pnpm -C * install-extension), Bash(code --list-extensions:*), Bash(ls:*), Bash(cmp:*)
 ---
 
 Install the Agent Situation Room extension from the **current worktree** (the main
@@ -12,8 +12,9 @@ Run each step as its own Bash call. Use the absolute root from step 1 as a liter
 path in every later command. Do not `cd`, and do not use `$(…)` or shell variables.
 
 1. **Identify the tree.** `git rev-parse --show-toplevel` gives `<root>`. Then run
-   `git -C <root> rev-parse --abbrev-ref HEAD`, `git -C <root> rev-parse --short HEAD`
-   and `git -C <root> status --short`. Print
+   `git rev-parse --abbrev-ref HEAD`, `git rev-parse --short HEAD` and
+   `git status --short` (git finds the worktree from the current directory, so no
+   `-C` is needed). Print
    `Installing <branch> @ <sha> from <root>`, and add `(with uncommitted changes)`
    if the status output is not empty. Uncommitted changes are included in the build.
 2. **Dependencies.** `pnpm -C <root> install --frozen-lockfile`. This is quick when
@@ -28,7 +29,8 @@ path in every later command. Do not `cd`, and do not use `$(…)` or shell varia
    `<root>/apps/vscode-extension/package.json`. Every tree builds the same version,
    so also compare the build itself. Find the installed folder with
    `ls -d ~/.vscode-server/extensions/local.agent-situation-room-* ~/.vscode/extensions/local.agent-situation-room-* 2>/dev/null`,
-   then run `cmp <installed folder>/dist/extension.cjs <root>/apps/vscode-extension/dist/extension.cjs`.
+   (it exits non-zero when one of the two locations does not exist; only the
+   printed folder matters), then run `cmp <installed folder>/dist/extension.cjs <root>/apps/vscode-extension/dist/extension.cjs`.
    No output means it matches. If no folder is found, say the build could not be
    compared, but do not report the install as failed.
 5. **Report.** Give the branch, SHA and verification result in one or two lines.
