@@ -2,6 +2,7 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 
 import { runAgentsCli } from "~/adapters/claude-code/agents-cli";
+import { createChatTabCloser } from "~/adapters/claude-code/chat-tab-closer";
 import {
   collectClaudeSessions,
   PROVIDER_ID,
@@ -123,6 +124,7 @@ const watchTranscripts = (configDir: string, onActivity: () => void) => {
 const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
   const configDir = resolveConfigDir();
   const transcripts = createTranscriptReader({ configDir });
+  const tabs = createChatTabCloser();
   return {
     watch: (onActivity) => watchTranscripts(configDir, onActivity),
     id: PROVIDER_ID,
@@ -142,8 +144,13 @@ const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
       );
     },
     canOpen,
-    open,
+    open: async (session) => {
+      tabs.willOpen(session);
+      await open(session);
+    },
     openFolder,
+    closeChat: tabs.closeChat,
+    dispose: tabs.dispose,
   };
 };
 

@@ -93,6 +93,11 @@
           "default": false,
           "description": "Keep refreshing every 30 seconds while the dashboard is hidden, so the attention badge stays current. Off by default to keep CLI calls to a minimum; the dashboard refreshes as soon as it is shown again."
         },
+        "agentSituationRoom.closeChatOnDone": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "When you mark a conversation **Done**, also close its Claude Code chat tab in this window, if that tab can be identified with certainty: the tab opened from the dashboard, or else the only chat tab with that title. Running conversations are never closed. Closing a tab does not delete the conversation: **Open Chat** resumes it."
+        },
         "agentSituationRoom.historyDays": {
           "type": "number",
           "default": 7,

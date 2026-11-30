@@ -22,6 +22,9 @@ type ProviderOptions = {
   refresh: () => void;
   /** Leaves a note so the new window opens this chat once it starts. */
   beforeOpenFolder: (session: AgentSession) => Promise<void>;
+  /** Whether Done also closes the conversation's chat tab. */
+  closeChatOnDone: () => boolean;
+  log: (message: string) => void;
 };
 
 const VIEW_ID = "agentSituationRoom.dashboard";
@@ -163,6 +166,26 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
       }
       case "markCompleted": {
         await store.markCompleted(session.key);
+        if (adapter.closeChat === undefined || !options.closeChatOnDone()) {
+          return;
+        }
+        // Closing a running chat would stop its turn, so check the status
+        // again first; when it cannot be read, leave the chat open.
+        await store.refresh();
+        const fresh = store.find(session.key);
+        const { sessions, errors } = store.snapshot();
+        if (fresh === undefined || fresh.status === "in-progress") {
+          options.log("Done: chat is running or gone, left open.");
+        } else if (errors.length > 0) {
+          options.log("Done: live status unavailable, left the chat open.");
+        } else {
+          const result = await adapter.closeChat(fresh, sessions);
+          options.log(
+            result === "none"
+              ? "Done: no chat tab identified, left open."
+              : `Done: closed the chat tab (${result === "tracked" ? "opened from the dashboard" : "matched by title"}).`
+          );
+        }
         return;
       }
       case "reopen": {

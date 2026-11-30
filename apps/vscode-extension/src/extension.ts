@@ -65,6 +65,8 @@ const activate = (context: vscode.ExtensionContext) => {
     },
     beforeOpenFolder: (session) =>
       leavePendingOpen(context.globalStorageUri, session, log),
+    closeChatOnDone: () => readSettings().closeChatOnDone,
+    log,
   });
 
   // A chat left for this window by Open Project in another one: checked at
@@ -110,6 +112,9 @@ const activate = (context: vscode.ExtensionContext) => {
     { dispose: () => poller.dispose() },
     { dispose: () => storeListener.dispose() },
     ...watchers,
+    ...adapters.flatMap((adapter) =>
+      adapter.dispose === undefined ? [] : [{ dispose: adapter.dispose }]
+    ),
     noteWatcher,
     vscode.window.onDidChangeWindowState((state) => {
       if (state.focused) {

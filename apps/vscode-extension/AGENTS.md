@@ -37,7 +37,8 @@ Debug with the root **Run Agent Situation Room** launch configuration (F5).
 - `src/core/`: provider-agnostic store, flags and polling. No `vscode` import,
   so it is unit tested directly.
 - `src/adapters/claude-code/`: CLI parsing, status mapping, transcript lookup
-  (plain Node, tested) and `claude-code-adapter.ts` (the only `vscode` part).
+  (plain Node, tested), plus `claude-code-adapter.ts` and `chat-tab-closer.ts`
+  (the only `vscode` parts).
 - `src/view/`: the webview view provider and the message protocol.
 - `src/webview/`: the browser-side script, with its own `tsconfig.json` (DOM,
   no Node). It may import only plain-TS modules from the host side.
@@ -56,7 +57,10 @@ Debug with the root **Run Agent Situation Room** launch configuration (F5).
 1. **Compliance boundaries** - no Anthropic API, Agent SDK, credentials,
    hooks or settings changes, and nothing that answers a permission or
    question. Only documented Claude Code interfaces: `claude agents --json`,
-   the `vscode://anthropic.claude-code/open` URI and transcript paths. Content
+   the `vscode://anthropic.claude-code/open` URI and transcript paths. One
+   exception: **Done** closes a chat tab through VS Code's tab API, recognising
+   it by Claude Code's webview type and tab label (`chat-tabs.ts`); any
+   doubt means nothing closes. Content
    is read only for titles and history (`history.enabled`, on by default),
    capped, and `stat` only when that is off.
 2. **`claudePath` and `history.enabled` are machine-scoped** and read through

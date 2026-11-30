@@ -81,6 +81,12 @@ Only documented Claude Code interfaces are used:
   `vscode://anthropic.claude-code/open?session=<id>`
   ([docs](https://code.claude.com/docs/en/vs-code)). It focuses the tab if the
   conversation is open, otherwise resumes it.
+- **Close on Done** (the one exception to documented interfaces): Claude Code
+  cannot close a chat, so with `closeChatOnDone` on, **Done** closes the chat
+  tab through VS Code's tab API. VS Code tabs carry no session ID, so a tab is
+  recognised as a Claude Code chat by its webview type (`claudeVSCodePanel`)
+  and matched by its label, which Claude Code sets to the title (cut to 24
+  characters plus `…` past 25). See [Limitations](#limitations).
 - **Last activity:** the modification time of the session's transcript at its
   documented path, `~/.claude/projects/<project>/<session-id>.jsonl`.
 - **Titles and history:** a small, capped part of those transcripts (see
@@ -117,6 +123,7 @@ window's terminal so it installs on the remote host, next to `claude` and
 | `agentSituationRoom.claudePath`          | `claude` | User (machine) setting only. Workspace values are ignored, so a repository cannot choose what runs.                    |
 | `agentSituationRoom.pollIntervalSeconds` | `15`     | Refresh interval while visible (2–300).                                                                                |
 | `agentSituationRoom.pollWhenHidden`      | `false`  | Refresh every 30 s while hidden so the badge stays current.                                                            |
+| `agentSituationRoom.closeChatOnDone`     | `true`   | **Done** also closes the conversation's chat tab in this window when it can be identified (see Limitations).           |
 | `agentSituationRoom.historyDays`         | `7`      | How long ended conversations stay listed.                                                                              |
 | `agentSituationRoom.history.enabled`     | `true`   | Show conversation titles and list recent conversations from transcript files (see below). User (machine) setting only. |
 
@@ -161,8 +168,13 @@ an Extension Development Host. Manual checks:
 3. Have Claude ask you a question: **Question asked**.
 4. **Open Chat** focuses an open tab and resumes a closed one.
 5. **Done**, then send a new prompt: the row reopens.
-6. A session from another folder shows **Open Project**.
-7. Set `claudePath` to a bad path in user settings: a warning appears and rows
+6. **Open Chat**, rename the tab, then **Done**: the tab closes. With two
+   chats of the same title open from Claude Code itself, **Done** closes
+   neither. **Done** on a running chat leaves it open. Check again after a
+   Claude Code update: the tab's webview type and label are not a documented
+   interface.
+7. A session from another folder shows **Open Project**.
+8. Set `claudePath` to a bad path in user settings: a warning appears and rows
    show **Unknown**.
 
 ## Limitations
@@ -185,6 +197,15 @@ an Extension Development Host. Manual checks:
   in its storage folder (valid for 2 minutes); every window watches for it,
   and the one with that folder opens the chat once it has focus. A session
   without a transcript yet (no message sent) cannot be opened, and says so.
+- **Close on Done closes a tab only when it is sure which one.** Status is
+  read again first, and a running chat (or an unreadable status) is left
+  open. Then it closes the tab that opened or gained focus, with the chat's
+  label, within 5 seconds of **Open Chat** (still recognised after a rename,
+  until the window reloads or the tab moves to another group). Otherwise it
+  closes the only chat tab with the conversation's label, and only when no
+  other listed conversation would get the same label. Chats in the Claude
+  sidebar or in other windows are never closed. If a Claude Code update
+  changes the chat's webview type or label, nothing closes.
 - **Starts with VS Code.** To watch for that note, the extension activates in
   every window at startup. It does nothing else there (no CLI runs, no
   polling) until you open the dashboard.

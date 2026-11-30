@@ -49,6 +49,9 @@ type OpenCheck =
   | { kind: "folder"; reason: string }
   | { kind: "none"; reason: string };
 
+/** How a chat was closed: the tab opened from the dashboard, or by its title. */
+type CloseChatResult = "tracked" | "title" | "none";
+
 type AgentAdapter = {
   id: string;
   displayName: string;
@@ -62,12 +65,24 @@ type AgentAdapter = {
    * the dashboard refreshes right away instead of waiting for the next poll.
    */
   watch?: (onActivity: () => void) => { dispose: () => void };
+  /**
+   * Optional: closes the session's chat in this window when it can be told
+   * apart from every other chat (`sessions` lists them all); otherwise
+   * leaves everything open.
+   */
+  closeChat?: (
+    session: AgentSession,
+    sessions: readonly AgentSession[]
+  ) => Promise<CloseChatResult>;
+  /** Optional: releases listeners the adapter registered. */
+  dispose?: () => void;
 };
 
 export type {
   AdapterSnapshot,
   AgentAdapter,
   AgentSession,
+  CloseChatResult,
   OpenCheck,
   RememberedSession,
   SessionStatus,
