@@ -71,6 +71,9 @@ const fromCli = (cli: CliResult): AgentSession[] => {
         live: isLiveEntry(entry),
         // `state` is reported for background sessions only.
         background: entry.kind === "background" || entry.state !== undefined,
+        ...(entry.state === "working" || entry.state === "blocked"
+          ? { jobRunning: true as const }
+          : {}),
       },
     ];
   });

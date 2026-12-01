@@ -6,6 +6,8 @@ import {
   planRunArgs,
   runAgentsCli,
   runPlanInBackground,
+  runStop,
+  stopArgs,
 } from "~/adapters/claude-code/agents-cli";
 import {
   collectClaudeSessions,
@@ -247,10 +249,25 @@ const runPlan = async (
   return true;
 };
 
+/** `claude stop`: the job ends, its conversation is kept for `attach`.
+ * Resolves to whether it stopped. */
+const stop = async (session: AgentSession): Promise<boolean> => {
+  const result = await runStop(readClaudePath(), stopArgs(session.sessionId));
+  if (result.ok) {
+    void vscode.window.showInformationMessage(
+      "Stopped and moved to Done. Its conversation is kept: click its row to attach and resume."
+    );
+    return true;
+  }
+  void vscode.window.showErrorMessage(result.error);
+  return false;
+};
+
 const createBackgroundActions = (deps: BackgroundDeps) => ({
   attach,
   canRunPlan: (session: AgentSession) => canRunPlan(session, deps),
   runPlan: (session: AgentSession) => runPlan(session, deps),
+  stop,
   jobTitle: jobName,
 });
 

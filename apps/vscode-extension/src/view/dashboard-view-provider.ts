@@ -33,6 +33,15 @@ type RowMarks = {
   now: number;
 };
 
+const RUN_PLAN_CONFIRM = "Run in Background";
+const STOP_CONFIRM = "Stop Job";
+
+/** Only a background job that is still working or blocked can be stopped. */
+const canStop = (session: AgentSession, adapter: AgentAdapter | undefined) =>
+  adapter?.background !== undefined &&
+  session.background === true &&
+  session.jobRunning === true;
+
 const toRow = (
   session: AgentSession,
   adapter: AgentAdapter | undefined,
@@ -65,6 +74,7 @@ const toRow = (
     canRunPlan:
       !marks.manual.has(session.key) &&
       adapter?.background?.canRunPlan(session).ok === true,
+    canStop: canStop(session, adapter),
     manuallyCompleted: marks.manual.has(session.key),
     open: check.kind,
     openReason: check.kind === "chat" ? undefined : check.reason,
@@ -94,6 +104,7 @@ const startingRow = (sourceKey: string, job: StartingJob): SessionRow => ({
   live: true,
   background: false,
   canRunPlan: false,
+  canStop: false,
   manuallyCompleted: false,
   open: "none",
   openReason: STARTING_NOTE,
@@ -136,6 +147,8 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
   let view: vscode.WebviewView | undefined;
   /** Chats whose plan is being started right now. */
   const running = new Set<string>();
+  /** Jobs with a Stop dialog or `claude stop` in flight. */
+  const stopping = new Set<string>();
   /** Source chat key -> its job, until the job's own row is listed. */
   const starting = new Map<string, StartingJob>();
 
@@ -260,8 +273,28 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         ) {
           return;
         }
-        // Held for the whole launch, so repeated clicks start one job.
+        // Held from the dialog through the launch, so repeated clicks
+        // neither stack dialogs nor start a second job.
         running.add(session.key);
+        // A job edits code and pushes from a fresh worktree: never on one
+        // stray click.
+        const choice = await vscode.window.showWarningMessage(
+          `Ship the plan from "${session.title}" in the background?`,
+          {
+            modal: true,
+            detail:
+              "Runs /ship-feature with the chat's plan in a new background session (auto permission mode). It makes its own worktree and branch.",
+          },
+          RUN_PLAN_CONFIRM
+        );
+        // Marked done while the dialog was open: its plan is settled.
+        if (
+          choice !== RUN_PLAN_CONFIRM ||
+          store.snapshot().manual.has(session.key)
+        ) {
+          running.delete(session.key);
+          return;
+        }
         // At once, before the launch: a starting row takes the chat's place
         // (the chat goes to Done; Reopen brings it back). Undone on failure.
         starting.set(session.key, {
@@ -288,6 +321,44 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         if (session.background === true) {
           adapter.background?.attach(session);
         }
+        return;
+      }
+      case "stopJob": {
+        const background = adapter.background;
+        if (
+          background === undefined ||
+          !canStop(session, adapter) ||
+          stopping.has(session.key)
+        ) {
+          return;
+        }
+        stopping.add(session.key);
+        try {
+          const choice = await vscode.window.showWarningMessage(
+            `Stop the background job "${session.title}"?`,
+            {
+              modal: true,
+              detail: "Its conversation is kept: attach to resume it later.",
+            },
+            STOP_CONFIRM
+          );
+          // It may have finished while the dialog was open.
+          const current = store.find(session.key);
+          if (
+            choice !== STOP_CONFIRM ||
+            current === undefined ||
+            !canStop(current, adapter)
+          ) {
+            return;
+          }
+          // Stopping it from here settles it, like Done: Reopen undoes it.
+          if (await background.stop(current)) {
+            await store.markCompleted(current.key);
+          }
+        } finally {
+          stopping.delete(session.key);
+        }
+        options.refresh();
         return;
       }
       default: {

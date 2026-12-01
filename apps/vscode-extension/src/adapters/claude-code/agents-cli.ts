@@ -143,6 +143,36 @@ const attachArgs = (sessionId: string): string[] => [
   sessionId.slice(0, 8),
 ];
 
+/** `claude stop` takes the same short id; the conversation is kept. */
+const stopArgs = (sessionId: string): string[] => [
+  "stop",
+  sessionId.slice(0, 8),
+];
+
+type StopResult = { ok: true } | { ok: false; error: string };
+
+/** Stops a background session, without a shell. */
+const runStop = (claudePath: string, args: string[]): Promise<StopResult> =>
+  new Promise((resolve) => {
+    execFile(
+      claudePath,
+      args,
+      {
+        timeout: TIMEOUT_MS,
+        maxBuffer: MAX_BUFFER_BYTES,
+        windowsHide: true,
+        encoding: "utf8",
+      },
+      (error) => {
+        resolve(
+          error === null
+            ? { ok: true }
+            : { ok: false, error: describeError(error, "`claude stop`") }
+        );
+      }
+    );
+  });
+
 type PlanRunResult =
   | { ok: true; shortId?: string }
   | { ok: false; error: string; timedOut: boolean };
@@ -211,4 +241,6 @@ export {
   planRunArgs,
   runAgentsCli,
   runPlanInBackground,
+  runStop,
+  stopArgs,
 };

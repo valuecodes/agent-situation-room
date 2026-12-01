@@ -20,6 +20,8 @@ type SessionRow = {
   background: boolean;
   /** Its plan can be run in a fresh background session. */
   canRunPlan: boolean;
+  /** A running background job that can be stopped. */
+  canStop: boolean;
   /** A job still starting: shown in its chat's place, with no actions. */
   placeholder?: boolean;
   /** Completed because the user marked it (so it can be reopened). */
@@ -56,7 +58,8 @@ type KeyedAction =
   | "snooze"
   | "unsnooze"
   | "attach"
-  | "runPlan";
+  | "runPlan"
+  | "stopJob";
 
 type ReorderMessage = {
   type: "reorder";
@@ -82,6 +85,7 @@ const KEYED_ACTIONS = new Set<string>([
   "unsnooze",
   "attach",
   "runPlan",
+  "stopJob",
 ]);
 const MAX_KEY_LENGTH = 200;
 

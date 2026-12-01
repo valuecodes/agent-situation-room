@@ -29,6 +29,9 @@ type AgentSession = {
   live: boolean;
   /** Runs as a background session (outside any terminal or editor tab). */
   background?: boolean;
+  /** A background job still working or blocked: it can be stopped. A
+   * finished job's process may stay live, so `live` alone does not say. */
+  jobRunning?: true;
 };
 
 /** Metadata the core keeps for sessions it has seen live (no content). */
@@ -73,6 +76,9 @@ type AgentAdapter = {
      * whether a job now runs it (started now or already running). */
     canRunPlan: (session: AgentSession) => BackgroundCheck;
     runPlan: (session: AgentSession) => Promise<boolean>;
+    /** Stops a running background session; its conversation is kept.
+     * Resolves to whether it stopped. */
+    stop: (session: AgentSession) => Promise<boolean>;
     /** The title the started job is listed under. */
     jobTitle: (session: AgentSession) => string;
   };

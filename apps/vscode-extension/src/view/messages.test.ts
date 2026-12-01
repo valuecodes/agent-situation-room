@@ -24,6 +24,10 @@ describe("parseWebviewMessage", () => {
       type: "runPlan",
       key: "k",
     });
+    expect(parseWebviewMessage({ type: "stopJob", key: "k" })).toStrictEqual({
+      type: "stopJob",
+      key: "k",
+    });
   });
 
   it("drops only the key, never passing extra fields such as paths", () => {

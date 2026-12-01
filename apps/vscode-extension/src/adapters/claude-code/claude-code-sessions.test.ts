@@ -118,6 +118,52 @@ describe("collectClaudeSessions", () => {
     expect(flags).toStrictEqual({ [ID_A]: true, [ID_B]: true, [ID_C]: false });
   });
 
+  it("marks only working or blocked jobs as running, not a finished live one", async () => {
+    const { reader } = fakeReader({ [ID_A]: 9000, [ID_B]: 800, [ID_C]: 700 });
+    const snapshot = await collectClaudeSessions(
+      {
+        runCli: cli({
+          ok: true,
+          entries: [
+            {
+              cwd: "/w",
+              sessionId: ID_A,
+              kind: "background",
+              state: "working",
+            },
+            {
+              cwd: "/w",
+              sessionId: ID_B,
+              kind: "background",
+              state: "blocked",
+            },
+            {
+              cwd: "/w",
+              sessionId: ID_C,
+              kind: "background",
+              state: "done",
+              status: "idle",
+            },
+          ],
+        }),
+        transcripts: reader,
+        history: { enabled: false, sinceMs: 0 },
+      },
+      []
+    );
+    const running = Object.fromEntries(
+      snapshot.sessions.map((session) => [
+        session.sessionId,
+        [session.live, session.jobRunning],
+      ])
+    );
+    expect(running).toStrictEqual({
+      [ID_A]: [true, true],
+      [ID_B]: [true, true],
+      [ID_C]: [true, undefined],
+    });
+  });
+
   it("keeps remembered sessions as not running, or stale when the CLI fails", async () => {
     const { reader } = fakeReader({ [ID_B]: 800 });
     const options = {
