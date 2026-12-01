@@ -96,15 +96,35 @@ const openFolder = async (session: AgentSession) => {
   });
 };
 
-/** `claude attach` in a terminal; also reopens a stopped background session. */
-const attach = (session: AgentSession) => {
-  const terminal = vscode.window.createTerminal({
-    name: `Claude: ${session.title}`.slice(0, 60),
-    cwd: session.projectPath,
-    // The CLI itself, not a shell: nothing is quoted or interpreted.
-    shellPath: readClaudePath(),
-    shellArgs: attachArgs(session.sessionId),
+/** An open terminal this extension started with exactly these arguments. */
+const findTerminal = (shellArgs: string[]) =>
+  vscode.window.terminals.find((terminal) => {
+    if (terminal.exitStatus !== undefined) {
+      return false;
+    }
+    const options = terminal.creationOptions;
+    return (
+      "shellArgs" in options &&
+      Array.isArray(options.shellArgs) &&
+      options.shellArgs.join("\n") === shellArgs.join("\n")
+    );
   });
+
+/**
+ * `claude attach` in a terminal, reusing the one already attached to this
+ * job while it is open; also reopens a stopped background session.
+ */
+const attach = (session: AgentSession) => {
+  const shellArgs = attachArgs(session.sessionId);
+  const terminal =
+    findTerminal(shellArgs) ??
+    vscode.window.createTerminal({
+      name: `Claude: ${session.title}`.slice(0, 60),
+      cwd: session.projectPath,
+      // The CLI itself, not a shell: nothing is quoted or interpreted.
+      shellPath: readClaudePath(),
+      shellArgs,
+    });
   terminal.show();
 };
 
