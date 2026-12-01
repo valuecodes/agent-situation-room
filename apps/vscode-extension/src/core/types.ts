@@ -56,6 +56,8 @@ type OpenCheck =
 
 type BackgroundCheck = { ok: true } | { ok: false; reason: string };
 
+type ActivityKind = "state" | "content";
+
 type AgentAdapter = {
   id: string;
   displayName: string;
@@ -77,11 +79,14 @@ type AgentAdapter = {
   /**
    * Optional: calls `onActivity` when the provider likely changed state, so
    * the dashboard refreshes right away instead of waiting for the next poll.
+   * `"state"` means a session's status itself moved (refresh promptly);
+   * `"content"` means other activity, which can be throttled harder.
    */
-  watch?: (onActivity: () => void) => { dispose: () => void };
+  watch?: (onActivity: (kind: ActivityKind) => void) => { dispose: () => void };
 };
 
 export type {
+  ActivityKind,
   AdapterSnapshot,
   AgentAdapter,
   AgentSession,

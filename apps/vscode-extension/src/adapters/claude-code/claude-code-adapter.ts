@@ -23,6 +23,7 @@ import {
 import type { TranscriptReader } from "~/adapters/claude-code/transcripts";
 import { isSamePath } from "~/core/paths";
 import type {
+  ActivityKind,
   AgentAdapter,
   AgentSession,
   BackgroundCheck,
@@ -273,23 +274,29 @@ const watchFiles = (configDir: string, folder: string, glob: string) =>
  */
 const watchActivity = (
   configDir: string,
-  onActivity: () => void,
+  onActivity: (kind: ActivityKind) => void,
   onCreate: () => void
 ) => {
   const transcripts = watchFiles(configDir, "projects", "*/*.jsonl");
   const liveState = watchFiles(configDir, "sessions", "*.json");
+  const onContent = () => {
+    onActivity("content");
+  };
+  const onState = () => {
+    onActivity("state");
+  };
   const subscriptions = [
     transcripts,
     transcripts.onDidCreate(() => {
       onCreate();
-      onActivity();
+      onContent();
     }),
-    transcripts.onDidChange(onActivity),
-    transcripts.onDidDelete(onActivity),
+    transcripts.onDidChange(onContent),
+    transcripts.onDidDelete(onContent),
     liveState,
-    liveState.onDidCreate(onActivity),
-    liveState.onDidChange(onActivity),
-    liveState.onDidDelete(onActivity),
+    liveState.onDidCreate(onState),
+    liveState.onDidChange(onState),
+    liveState.onDidDelete(onState),
   ];
   return {
     dispose: () => {

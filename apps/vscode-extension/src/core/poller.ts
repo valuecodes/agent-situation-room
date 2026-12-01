@@ -19,7 +19,8 @@ const createPoller = (
   let timer: ReturnType<typeof setTimeout> | undefined;
   let dueAt = Number.POSITIVE_INFINITY;
   let running = false;
-  let rerun = false;
+  // The smallest gap asked for by `soon()` calls during a run, if any.
+  let rerunGap: number | undefined;
   let lastStart = Number.NEGATIVE_INFINITY;
   let disposed = false;
 
@@ -47,16 +48,19 @@ const createPoller = (
     }
   };
 
-  /** Runs as soon as allowed by `minGapMs`; repeated calls coalesce. */
-  const soon = () => {
+  /**
+   * Runs as soon as allowed by `gapMs` (default `minGapMs`) since the last
+   * run started; repeated calls coalesce, and the shortest gap wins.
+   */
+  const soon = (gapMs = minGapMs) => {
     if (disposed) {
       return;
     }
     if (running) {
-      rerun = true;
+      rerunGap = Math.min(rerunGap ?? gapMs, gapMs);
       return;
     }
-    const wait = Math.max(0, lastStart + minGapMs - clock());
+    const wait = Math.max(0, lastStart + gapMs - clock());
     if (dueAt > clock() + wait) {
       setTimer(wait);
     }
@@ -75,11 +79,12 @@ const createPoller = (
       // The task reports its own errors; keep polling regardless.
     } finally {
       running = false;
-      if (rerun) {
-        rerun = false;
-        soon();
-      } else {
+      if (rerunGap === undefined) {
         schedule();
+      } else {
+        const gap = rerunGap;
+        rerunGap = undefined;
+        soon(gap);
       }
     }
   };

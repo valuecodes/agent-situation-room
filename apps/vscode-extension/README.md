@@ -82,9 +82,10 @@ It reads only documented Claude Code interfaces:
   [code.claude.com/docs/en/agent-view](https://code.claude.com/docs/en/agent-view)).
   It lists running sessions, including those in the VS Code extension, with
   `status` (`busy` / `waiting` / `idle`) and `waitingFor`. It runs within
-  about a second whenever Claude Code changes a transcript (a reply finishes,
-  a tool runs) or a live state file in `~/.claude/sessions/*.json` (a session
-  turns busy, idle or waits for a permission or answer). The extension only
+  about a second whenever Claude Code changes a live state file in
+  `~/.claude/sessions/*.json` (a session turns busy, idle or waits for a
+  permission or answer), and within about two seconds whenever it changes a
+  transcript (a reply finishes, a tool runs). The extension only
   watches these files for changes and does not read them. The state files are
   not a documented interface, so if Claude Code stops writing them the status
   updates on the 15-second fallback instead. It also runs when the dashboard
