@@ -2,14 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import type { SessionRow } from "~/view/messages";
 import {
+  contextTooltip,
+  contextUse,
   filterByProject,
+  formatDuration,
   formatRelative,
+  formatTokens,
   formatUntil,
   groupRows,
   projectName,
   projectOptions,
   readViewState,
   rowMeta,
+  timeTooltip,
 } from "~/webview/format";
 
 const row = (fields: Partial<SessionRow>): SessionRow => ({
@@ -40,6 +45,68 @@ describe("format helpers", () => {
     expect(formatRelative(now - 5 * 60_000, now)).toBe("5m ago");
     expect(formatRelative(now - 3 * 3_600_000, now)).toBe("3h ago");
     expect(formatRelative(now - 2 * 86_400_000, now)).toBe("2d ago");
+  });
+
+  it("formats how long a status has lasted", () => {
+    const now = 10 * 86_400_000;
+    expect(formatDuration(now - 10_000, now)).toBe("<1m");
+    expect(formatDuration(now + 60_000, now)).toBe("<1m");
+    expect(formatDuration(now - 14 * 60_000, now)).toBe("14m");
+    expect(formatDuration(now - 2 * 3_600_000, now)).toBe("2h");
+    expect(formatDuration(now - 125 * 60_000, now)).toBe("2h 5m");
+    expect(formatDuration(now - 76 * 3_600_000, now)).toBe("3d 4h");
+    expect(formatDuration(now - 48 * 3_600_000, now)).toBe("2d");
+  });
+
+  it("formats token counts", () => {
+    expect(formatTokens(850)).toBe("850");
+    expect(formatTokens(96_212)).toBe("96k");
+    expect(formatTokens(999_499)).toBe("999k");
+    expect(formatTokens(999_500)).toBe("1M");
+    expect(formatTokens(1_250_000)).toBe("1.3M");
+    expect(formatTokens(12_400_000)).toBe("12M");
+  });
+
+  it("measures context use against the window", () => {
+    expect(contextUse({ tokens: 96_000, window: 200_000 })).toStrictEqual({
+      share: 0.48,
+      level: "ok",
+    });
+    expect(contextUse({ tokens: 140_000, window: 200_000 }).level).toBe("high");
+    expect(contextUse({ tokens: 250_000, window: 200_000 })).toStrictEqual({
+      share: 1,
+      level: "full",
+    });
+    expect(
+      contextTooltip({
+        tokens: 96_212,
+        window: 200_000,
+        model: "claude-opus-5-5",
+      })
+    ).toBe("96,212 tokens of 200k context (48%) · claude-opus-5-5");
+    expect(contextTooltip({ tokens: 500, window: 1_000_000 })).toBe(
+      "500 tokens of 1M context (0%)"
+    );
+  });
+
+  it("shows how long a running status has lasted, with its start in the tooltip", () => {
+    const now = 10 * 86_400_000;
+    const since = now - 14 * 60_000;
+    const blocked = row({
+      status: "question",
+      statusSince: since,
+      lastActivity: now - 5 * 60_000,
+    });
+    expect(rowMeta(blocked, now, false)).toStrictEqual([
+      "Question asked",
+      "14m",
+    ]);
+    expect(timeTooltip(blocked, now)).toBe(
+      `Question asked since ${time(new Date(since))}\nLast activity 5m ago`
+    );
+    expect(timeTooltip(row({ lastActivity: now - 5 * 60_000 }), now)).toBe(
+      "Last activity 5m ago"
+    );
   });
 
   it("formats a snooze end today and on another day", () => {

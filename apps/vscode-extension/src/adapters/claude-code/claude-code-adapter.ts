@@ -79,6 +79,23 @@ const open = async (session: AgentSession) => {
   await vscode.env.openExternal(uri);
 };
 
+/** The same handler without a session starts a new chat in this window's
+ * folder. Resolves to whether Claude Code is there to handle it. */
+const newChat = async (): Promise<boolean> => {
+  if (vscode.extensions.getExtension(CLAUDE_EXTENSION_ID) === undefined) {
+    void vscode.window.showWarningMessage(
+      "The Claude Code extension is not installed in this window."
+    );
+    return false;
+  }
+  const uri = vscode.Uri.from({
+    scheme: vscode.env.uriScheme,
+    authority: CLAUDE_EXTENSION_ID,
+    path: "/open",
+  });
+  return vscode.env.openExternal(uri);
+};
+
 const openFolder = async (session: AgentSession) => {
   const { projectPath } = session;
   if (projectPath === undefined) {
@@ -349,6 +366,7 @@ const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
     canOpen,
     open,
     openFolder,
+    newChat,
     background: createBackgroundActions({
       configDir,
       transcripts,

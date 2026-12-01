@@ -11,6 +11,7 @@ import type {
   SessionRow,
   WebviewMessage,
 } from "~/view/messages";
+import { rowContext, statusSinceOf } from "~/view/row-details";
 import { snoozeOptions } from "~/view/snooze-options";
 
 type ProviderOptions = {
@@ -20,6 +21,8 @@ type ProviderOptions = {
   /** Called when the view appears, becomes visible/hidden or is disposed. */
   onViewChange: () => void;
   refresh: () => void;
+  /** The context window size assumed, in tokens. */
+  contextWindow: () => number;
   /** Leaves a note so the new window opens this chat once it starts. */
   beforeOpenFolder: (session: AgentSession) => Promise<void>;
 };
@@ -30,7 +33,10 @@ type RowMarks = {
   manual: ReadonlySet<string>;
   pins: ReadonlyMap<string, number>;
   snoozes: ReadonlyMap<string, number>;
+  since: ReadonlyMap<string, number>;
   now: number;
+  /** The context window assumed for every model. */
+  contextWindow: number;
 };
 
 const RUN_PLAN_CONFIRM = "Run in Background";
@@ -78,6 +84,9 @@ const toRow = (
     manuallyCompleted: marks.manual.has(session.key),
     open: check.kind,
     openReason: check.kind === "chat" ? undefined : check.reason,
+    statusSince: statusSinceOf(session, marks.since),
+    preview: session.preview,
+    context: rowContext(session.context, marks.contextWindow),
   };
 };
 
@@ -157,7 +166,11 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
 
   const buildState = (): DashboardState => {
     const snapshot = store.snapshot();
-    const marks = { ...snapshot, now: Date.now() };
+    const marks = {
+      ...snapshot,
+      now: Date.now(),
+      contextWindow: options.contextWindow(),
+    };
     for (const [key, job] of starting) {
       const listed = snapshot.sessions.some(
         (session) => session.background === true && session.title === job.title

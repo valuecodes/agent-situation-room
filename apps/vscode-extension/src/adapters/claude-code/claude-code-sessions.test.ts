@@ -283,8 +283,9 @@ describe("collectClaudeSessions", () => {
       "Billing fix",
       "From history",
     ]);
-    // The user-chosen name is kept without reading its transcript.
-    expect(meta).toHaveBeenCalledTimes(2);
+    // The user-chosen name is kept; its transcript is still read for the
+    // preview and context size.
+    expect(meta).toHaveBeenCalledTimes(3);
     expect(snapshot.sessions.some((s) => "rememberTitle" in s)).toBe(false);
   });
 

@@ -1,7 +1,10 @@
 // Parsing of transcript JSONL lines, best effort: the format is internal to
-// Claude Code. Only titles, the first prompt, the working directory and the
-// plan file path are taken; everything else is skipped, most of it without
+// Claude Code. Only titles, the first prompt, the working directory, the plan
+// file path, the latest reply line, the pending tool or question and the
+// context size are taken; everything else is skipped, most of it without
 // parsing.
+
+type ContextFound = { tokens: number; model?: string };
 
 type TranscriptMeta = {
   /** A title the user set (e.g. `/rename`). */
@@ -13,6 +16,13 @@ type TranscriptMeta = {
   cwd?: string;
   /** The plan file plan mode last wrote to (a path, never its content). */
   planFile?: string;
+  /** The last text Claude wrote, on one line and shortened. */
+  lastText?: string;
+  /** The tool call or question Claude made last, if no reply or prompt
+   * followed it: what a waiting session waits on. */
+  pending?: string;
+  /** Context window use reported with Claude's last reply. */
+  context?: ContextFound;
 };
 
 /** Everything found so far in one transcript. */
@@ -23,11 +33,19 @@ type Found = {
   firstPrompt?: string;
   cwd?: string;
   planFile?: string;
+  lastText?: string;
+  pending?: string;
+  context?: ContextFound;
 };
 
 const MAX_TITLE = 200;
 const MAX_PROMPT = 80;
+const MAX_PREVIEW = 160;
 const MAX_CWD = 4096;
+/** Tool inputs that say what a call does, in order of preference. */
+const TOOL_SUBJECTS = ["command", "file_path", "url", "pattern", "path"];
+/** Claude Code's own stand-in messages (API errors, interruptions). */
+const SYNTHETIC_MODEL = "<synthetic>";
 
 const TITLE_FIELDS = [
   ["custom-title", "customTitle"],
@@ -94,6 +112,92 @@ const messageText = (message: unknown): string | undefined => {
   return undefined;
 };
 
+/** Whitespace collapsed to single spaces, cut to `max` with an ellipsis. */
+const oneLine = (text: string, max: number): string | undefined => {
+  const cleaned = text.replaceAll(/\s+/g, " ").trim();
+  if (cleaned.length === 0) {
+    return undefined;
+  }
+  return cleaned.length > max
+    ? `${cleaned.slice(0, max - 1).trimEnd()}…`
+    : cleaned;
+};
+
+const asRecord = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+
+const finiteCount = (value: unknown): number =>
+  typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+
+/** `Bash: npm test`, or the question an `AskUserQuestion` call asks. */
+const describeToolUse = (block: Record<string, unknown>) => {
+  const { name } = block;
+  if (typeof name !== "string" || name.length === 0) {
+    return undefined;
+  }
+  const input = asRecord(block.input) ?? {};
+  if (name === "AskUserQuestion" && Array.isArray(input.questions)) {
+    const question = asRecord(input.questions[0])?.question;
+    if (typeof question === "string") {
+      return oneLine(question, MAX_PREVIEW);
+    }
+  }
+  const tool = name.slice(0, 64);
+  const subject = TOOL_SUBJECTS.map((field) => input[field]).find(
+    (value) => typeof value === "string" && value.trim().length > 0
+  );
+  return typeof subject === "string"
+    ? oneLine(`${tool}: ${subject}`, MAX_PREVIEW)
+    : tool;
+};
+
+/**
+ * Folds one assistant record (a main-thread one, not Claude Code's own
+ * stand-ins) into `found`. Claude Code writes one line per content block and
+ * repeats the message's usage on each, so the last line wins throughout.
+ */
+const foldAssistant = (found: Found, record: Record<string, unknown>) => {
+  const message = asRecord(record.message);
+  if (message === undefined || message.model === SYNTHETIC_MODEL) {
+    return;
+  }
+  const usage = asRecord(message.usage);
+  if (usage !== undefined) {
+    const tokens =
+      finiteCount(usage.input_tokens) +
+      finiteCount(usage.cache_read_input_tokens) +
+      finiteCount(usage.cache_creation_input_tokens);
+    if (tokens > 0) {
+      const { model } = message;
+      found.context =
+        typeof model === "string" && model.length > 0
+          ? { tokens, model: model.slice(0, 100) }
+          : { tokens };
+    }
+  }
+  const blocks = Array.isArray(message.content) ? message.content : [];
+  let text: string | undefined;
+  let toolUse: string | undefined;
+  for (const block of blocks) {
+    const fields = asRecord(block);
+    if (fields?.type === "text" && typeof fields.text === "string") {
+      text = oneLine(fields.text, MAX_PREVIEW) ?? text;
+    } else if (fields?.type === "tool_use") {
+      toolUse = describeToolUse(fields) ?? toolUse;
+    }
+  }
+  if (text !== undefined) {
+    found.lastText = text;
+  }
+  if (toolUse !== undefined) {
+    found.pending = toolUse;
+  } else if (text !== undefined) {
+    found.pending = undefined;
+  }
+};
+
 /** The text a user typed, or `undefined` for anything else (meta records,
  * slash commands, tool results, interruptions). Shortened to one line. */
 const promptText = (record: Record<string, unknown>): string | undefined => {
@@ -122,25 +226,41 @@ const promptText = (record: Record<string, unknown>): string | undefined => {
 };
 
 /** Folds complete JSONL lines into `found`. The last occurrence of each
- * title type and of the plan file wins; the first cwd and first prompt win.
- * Lines that cannot hold anything still missing are skipped without
- * parsing. */
+ * title type, of the plan file and of the reply fields wins; the first cwd
+ * and first prompt win. Lines that cannot hold anything still missing are
+ * skipped without parsing. */
 const foldLines = (found: Found, lines: Iterable<string>): Found => {
   const next = { ...found };
   for (const line of lines) {
+    const mainThread = !line.includes('"isSidechain":true');
+    const isUser = line.includes('"type":"user"');
+    // Anything after a tool call (its result, an answer, a new prompt)
+    // settles it. Checked on the raw line, so tool results stay unparsed.
+    if (isUser && mainThread) {
+      next.pending = undefined;
+    }
     const wantsCwd = next.cwd === undefined && line.includes('"cwd"');
-    const wantsPrompt =
-      next.firstPrompt === undefined && line.includes('"type":"user"');
+    const wantsPrompt = next.firstPrompt === undefined && isUser;
     const mayHoldTitle = TITLE_FIELDS.some(([type]) =>
       line.includes(`"${type}"`)
     );
     const mayHoldPlan = line.includes('"planFilePath"');
-    if (!wantsCwd && !wantsPrompt && !mayHoldTitle && !mayHoldPlan) {
+    const mayBeReply = mainThread && line.includes('"type":"assistant"');
+    if (
+      !wantsCwd &&
+      !wantsPrompt &&
+      !mayHoldTitle &&
+      !mayHoldPlan &&
+      !mayBeReply
+    ) {
       continue;
     }
     const record = readRecord(line);
     if (record === undefined) {
       continue;
+    }
+    if (record.type === "assistant" && record.isSidechain !== true) {
+      foldAssistant(next, record);
     }
     if (next.cwd === undefined && typeof record.cwd === "string") {
       next.cwd = record.cwd.length <= MAX_CWD ? record.cwd : undefined;
@@ -163,6 +283,9 @@ const toMeta = (found: Found): TranscriptMeta => ({
   firstPrompt: found.firstPrompt,
   cwd: found.cwd,
   ...(found.planFile === undefined ? {} : { planFile: found.planFile }),
+  ...(found.lastText === undefined ? {} : { lastText: found.lastText }),
+  ...(found.pending === undefined ? {} : { pending: found.pending }),
+  ...(found.context === undefined ? {} : { context: found.context }),
 });
 
 /** Extracts titles, first prompt and cwd from complete JSONL lines. */

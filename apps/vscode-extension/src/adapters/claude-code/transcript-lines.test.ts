@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { extractMeta } from "~/adapters/claude-code/transcript-lines";
+import {
+  extractMeta,
+  foldLines,
+} from "~/adapters/claude-code/transcript-lines";
 
 const lines = (...records: object[]) =>
   records.map((record) => JSON.stringify(record));
@@ -9,6 +12,26 @@ const user = (content: unknown, extra: object = {}) => ({
   type: "user",
   message: { role: "user", content },
   ...extra,
+});
+
+const assistant = (content: unknown[], usage?: object, extra: object = {}) => ({
+  type: "assistant",
+  message: {
+    id: "msg_1",
+    model: "claude-opus-5-5",
+    role: "assistant",
+    content,
+    ...(usage === undefined ? {} : { usage }),
+  },
+  ...extra,
+});
+
+const text = (value: string) => ({ type: "text", text: value });
+
+const tool = (name: string, input: object) => ({
+  type: "tool_use",
+  name,
+  input,
 });
 
 const plan = (type: string, planFilePath: unknown) => ({
@@ -104,6 +127,127 @@ describe("extractMeta", () => {
     const long = extractMeta(lines(user("y".repeat(300))));
     expect(long.firstPrompt).toHaveLength(80);
     expect(long.firstPrompt?.endsWith("…")).toBe(true);
+  });
+
+  describe("replies", () => {
+    const usage = {
+      input_tokens: 2,
+      cache_read_input_tokens: 83_152,
+      cache_creation_input_tokens: 11_724,
+      output_tokens: 973,
+    };
+
+    it("takes the last reply line, shortened to one line", () => {
+      const meta = extractMeta(
+        lines(
+          assistant([text("First")]),
+          assistant([{ type: "thinking" }, text("Done:\n  all   tests pass")])
+        )
+      );
+      expect(meta.lastText).toBe("Done: all tests pass");
+      expect(meta.pending).toBeUndefined();
+      const long = extractMeta(lines(assistant([text("z".repeat(500))])));
+      expect(long.lastText).toHaveLength(160);
+      expect(long.lastText?.endsWith("…")).toBe(true);
+    });
+
+    it("describes the pending tool call or question", () => {
+      expect(
+        extractMeta(
+          lines(
+            assistant([text("Running the tests")]),
+            assistant([tool("Bash", { command: "pnpm\n test", timeout: 1 })])
+          )
+        )
+      ).toMatchObject({
+        lastText: "Running the tests",
+        pending: "Bash: pnpm test",
+      });
+      expect(
+        extractMeta(
+          lines(
+            assistant([
+              tool("AskUserQuestion", {
+                questions: [{ question: "Which layout?", header: "Layout" }],
+              }),
+            ])
+          )
+        ).pending
+      ).toBe("Which layout?");
+      expect(
+        extractMeta(lines(assistant([tool("Edit", { file_path: "/a/b.ts" })])))
+          .pending
+      ).toBe("Edit: /a/b.ts");
+      expect(
+        extractMeta(lines(assistant([tool("TodoWrite", { todos: [] })])))
+          .pending
+      ).toBe("TodoWrite");
+    });
+
+    it("settles a pending call on any later main-thread user line or reply", () => {
+      const call = assistant([tool("Bash", { command: "ls" })]);
+      // Its result.
+      expect(
+        extractMeta(
+          lines(call, user([{ type: "tool_result", content: "out" }]))
+        ).pending
+      ).toBeUndefined();
+      // A reply after it.
+      expect(
+        extractMeta(lines(call, assistant([text("Listed")]))).pending
+      ).toBeUndefined();
+      // A subagent's lines do not settle the main thread's call.
+      expect(
+        extractMeta(lines(call, user("sub", { isSidechain: true }))).pending
+      ).toBe("Bash: ls");
+    });
+
+    it("settles a pending call across incremental reads", () => {
+      const first = foldLines(
+        {},
+        lines(assistant([tool("Bash", { command: "ls" })]))
+      );
+      expect(first.pending).toBe("Bash: ls");
+      const next = foldLines(
+        first,
+        lines(user([{ type: "tool_result", content: "out" }]))
+      );
+      expect(next.pending).toBeUndefined();
+    });
+
+    it("takes the context size from the last reply's usage", () => {
+      const meta = extractMeta(
+        lines(
+          assistant([text("a")], { ...usage, input_tokens: 999_999 }),
+          // One line per content block, each with the message's usage.
+          assistant([{ type: "thinking" }], usage),
+          assistant([tool("Bash", { command: "ls" })], usage)
+        )
+      );
+      expect(meta.context).toStrictEqual({
+        tokens: 94_878,
+        model: "claude-opus-5-5",
+      });
+    });
+
+    it("skips subagent and stand-in replies", () => {
+      const meta = extractMeta(
+        lines(
+          assistant([text("Main")], usage),
+          assistant([text("Sub")], { input_tokens: 5 }, { isSidechain: true }),
+          {
+            type: "assistant",
+            message: {
+              model: "<synthetic>",
+              content: [text("API Error")],
+              usage: { input_tokens: 0 },
+            },
+          }
+        )
+      );
+      expect(meta.lastText).toBe("Main");
+      expect(meta.context?.tokens).toBe(94_878);
+    });
   });
 
   it("ignores corrupt lines and non-object records", () => {

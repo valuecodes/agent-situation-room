@@ -24,6 +24,11 @@ const readSettings = () => {
     historyDays: clamp(config.get<number>("historyDays", 7), 1, 90),
     pollSeconds: clamp(config.get<number>("pollIntervalSeconds", 15), 2, 300),
     pollWhenHidden: config.get<boolean>("pollWhenHidden", false),
+    contextWindow: clamp(
+      config.get<number>("contextWindowTokens", 200_000),
+      10_000,
+      10_000_000
+    ),
   };
 };
 

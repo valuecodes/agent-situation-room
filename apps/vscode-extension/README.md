@@ -54,10 +54,32 @@ Each conversation has a status:
 | Done                | You marked it done. Nothing is marked done automatically.                                                |
 | Unknown             | No reliable status: the process is not running, live status is unavailable, or a reason is unrecognised. |
 
-Each conversation takes two lines: its status dot and title, then its status,
-last activity and details. The project shows only when **All projects** is
-selected, and a conversation whose status is unknown shows why instead (for
-example "Not running").
+Each conversation takes up to three lines:
+
+1. Its status dot and title.
+2. Its status, a time, other details, and a context gauge.
+3. A preview of what it is doing.
+
+The time on the second line depends on whether the session is running. For a
+running session, it says how long the session has held its current status:
+"Question asked · 14m" means Claude has waited on you for 14 minutes. For
+other conversations, it is the last activity. Hover over the time for both.
+
+The context gauge is a small bar plus the token count (e.g. `96k`), like
+Claude Code's own indicator. It turns orange at 70% of the window and red at
+90%.
+
+The preview line shows the pending question or tool call (e.g.
+`Bash: pnpm test`) while Claude waits on you. Otherwise it shows the last line
+Claude wrote. The preview and the gauge need `history.enabled` (see
+[Settings](#settings)).
+
+The project shows only when **All projects** is selected. A conversation whose
+status is unknown shows why instead of its status (for example "Not
+running").
+
+The **+** button in the view title starts a new Claude Code chat in this
+window's folder. It is listed once you send its first message.
 
 Click a conversation to open it: **Open Chat**, or **Open Project** for a
 session from another folder. The other actions are icons that appear when you
@@ -94,12 +116,18 @@ It reads only documented Claude Code interfaces:
 - **Open Chat:** the Claude Code extension's URI handler
   `vscode://anthropic.claude-code/open?session=<id>`
   ([docs](https://code.claude.com/docs/en/vs-code)). It focuses the tab if the
-  conversation is open, otherwise resumes it.
+  conversation is open, otherwise resumes it. The same handler without a
+  session (`vscode://anthropic.claude-code/open`) starts the **+** button's
+  new chat.
+- **Time in status:** when this window saw the status change. A status that
+  writes nothing while it lasts (waiting for permission or an answer, ready
+  for review) counts from the transcript's last write, so it survives a
+  reload. A failed status check does not reset it.
 - **Last activity:** the modification time of the session's transcript at its
   documented path, `~/.claude/projects/<project>/<session-id>.jsonl`.
-- **Titles and history:** a small, capped part of those transcripts (see
-  [Settings](#settings)). Turn `history.enabled` off to never read transcript
-  content.
+- **Titles, history, preview and context:** a small, capped part of those
+  transcripts (see [Settings](#settings)). Turn `history.enabled` off to never
+  read transcript content.
 
 The extension stores only two things, in VS Code's extension state on this
 machine: your completion marks, and the ID, title, folder and last-seen time of
@@ -139,6 +167,7 @@ installs on the remote host, next to `claude` and `~/.claude`.
 | `agentSituationRoom.claudePath`          | `claude` | User (machine) setting only. Workspace values are ignored, so a repository cannot choose what runs.                    |
 | `agentSituationRoom.pollIntervalSeconds` | `15`     | Refresh interval while visible (2–300).                                                                                |
 | `agentSituationRoom.pollWhenHidden`      | `false`  | Refresh every 30 s while hidden so the badge stays current.                                                            |
+| `agentSituationRoom.contextWindowTokens` | `200000` | The window the context gauge measures against. Transcripts do not record it: set `1000000` for 1M-context models.      |
 | `agentSituationRoom.historyDays`         | `7`      | How long ended conversations stay listed.                                                                              |
 | `agentSituationRoom.history.enabled`     | `true`   | Show conversation titles and list recent conversations from transcript files (see below). User (machine) setting only. |
 
@@ -163,11 +192,24 @@ first 64 KB plus the last 4 MB), at most 16 new transcripts per refresh, and
 after that reads only
 the lines appended since. A title you set with `/rename` more than 4 MB before
 the end of a very long transcript is missed until it is set again. It keeps
-only the titles, the first prompt and the project folder, in memory, skips
-symbolic links and never reads outside `~/.claude/projects` (or
+the following in memory and never stores them:
+
+- the titles
+- the first prompt
+- the project folder
+- the last line Claude wrote and its pending tool call or question (cut to
+  160 characters)
+- the context size and model of its last reply
+
+It skips symbolic links and never reads outside `~/.claude/projects` (or
 `$CLAUDE_CONFIG_DIR/projects`).
-With `history.enabled` off, transcripts are only `stat`ed, never read, and
-you see the default names.
+
+The context gauge measures against `contextWindowTokens` (200k by default),
+because transcripts do not record a chat's window. A chat that grows past it
+is measured against 1M.
+
+With `history.enabled` off, transcripts are only `stat`ed, never read. You see
+the default names, with no preview and no gauge.
 
 In a Remote (WSL or SSH) window, change this setting and `claudePath` on the
 **Remote** tab of the Settings editor (or **Preferences: Open Remote Settings

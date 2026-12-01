@@ -69,6 +69,7 @@ const activate = (context: vscode.ExtensionContext) => {
     refresh: () => {
       poller.kick();
     },
+    contextWindow: () => readSettings().contextWindow,
     beforeOpenFolder: (session) =>
       leavePendingOpen(context.globalStorageUri, session, log),
   });
@@ -131,6 +132,14 @@ const activate = (context: vscode.ExtensionContext) => {
     vscode.commands.registerCommand("agentSituationRoom.show", () =>
       vscode.commands.executeCommand(`${VIEW_ID}.focus`)
     ),
+    // A new chat is listed once its first message creates a transcript; the
+    // transcript watcher picks that up.
+    vscode.commands.registerCommand("agentSituationRoom.newChat", async () => {
+      const adapter = adapters.find(
+        (candidate) => candidate.newChat !== undefined
+      );
+      await adapter?.newChat?.();
+    }),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration(SECTION)) {
         poller.kick();

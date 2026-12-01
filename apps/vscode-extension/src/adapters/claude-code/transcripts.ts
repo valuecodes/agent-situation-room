@@ -14,7 +14,8 @@ import { foldLines, toMeta } from "~/adapters/claude-code/transcript-lines";
 // (code.claude.com/docs/en/sessions). The file *contents* are documented as
 // internal and unstable, so they are read only while `history.enabled` is on
 // (titles and history), capped, and only for a title, the first prompt (shown
-// until a title exists, never stored) and a working directory.
+// until a title exists, never stored), a working directory, and the preview
+// and context size of the latest reply (shown only, never stored).
 //
 // Claude Code appends its generated `ai-title` after the first reply, often
 // hundreds of KB in, and appends it again as the chat goes on. So a file is

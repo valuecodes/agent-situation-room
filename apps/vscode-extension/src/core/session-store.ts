@@ -15,6 +15,8 @@ import {
 } from "~/core/remembered-sessions";
 import { activeSnoozes, parseSnoozes } from "~/core/snoozes";
 import type { Snoozes } from "~/core/snoozes";
+import { trackSince } from "~/core/state-since";
+import type { Since } from "~/core/state-since";
 import type { AgentAdapter, AgentSession } from "~/core/types";
 
 /** The subset of `vscode.Memento` the store needs, so it stays testable. */
@@ -35,6 +37,8 @@ type StoreSnapshot = {
   pins: ReadonlyMap<string, number>;
   /** Snoozed keys -> until when. */
   snoozes: ReadonlyMap<string, number>;
+  /** Keys -> when the session entered its current status (in memory only). */
+  since: ReadonlyMap<string, number>;
   errors: string[];
   updatedAt: number;
 };
@@ -76,9 +80,11 @@ const createSessionStore = (options: StoreOptions) => {
     manual: new Set(),
     pins: new Map(),
     snoozes: new Map(),
+    since: new Map(),
     errors: [],
     updatedAt: 0,
   };
+  let statusSince = new Map<string, Since>();
   let running: Promise<void> | undefined;
   // Publishes run one at a time, so an older one never lands last.
   let publishing: Promise<void> = Promise.resolve();
@@ -113,6 +119,12 @@ const createSessionStore = (options: StoreOptions) => {
       cutoff
     );
     await writeIfChanged(ORDER_KEY, order);
+    statusSince = trackSince(
+      statusSince,
+      applied.sessions,
+      now,
+      errors.length > 0
+    );
     snapshot = {
       sessions: sortByOrder(applied.sessions, order),
       manual: applied.manual,
@@ -120,6 +132,7 @@ const createSessionStore = (options: StoreOptions) => {
       snoozes: new Map(
         Object.entries(snoozes).map(([key, { until }]) => [key, until])
       ),
+      since: new Map([...statusSince].map(([key, { since }]) => [key, since])),
       errors,
       updatedAt: now,
     };

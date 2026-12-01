@@ -34,6 +34,19 @@ type SessionRow = {
   pinnedAt?: number;
   /** Until when it is snoozed (snoozed rows only). */
   snoozedUntil?: number;
+  /** When a running session entered its current status. */
+  statusSince?: number;
+  /** One line of what it is doing (conversation content, shown only). */
+  preview?: string;
+  /** Context window use as of its last reply. */
+  context?: RowContext;
+};
+
+type RowContext = {
+  tokens: number;
+  /** The window size assumed (see `contextWindowTokens`). */
+  window: number;
+  model?: string;
 };
 
 type DashboardState = {
@@ -130,6 +143,7 @@ export type {
   HostMessage,
   KeyedAction,
   ReorderMessage,
+  RowContext,
   SessionRow,
   WebviewMessage,
 };
