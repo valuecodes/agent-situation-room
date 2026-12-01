@@ -115,6 +115,10 @@ type BackgroundDeps = {
   readsTranscripts: () => boolean;
 };
 
+/** The job's `--name`, also its title in the dashboard and in `claude agents`. */
+const jobName = (session: AgentSession) =>
+  `Ship: ${session.title}`.slice(0, 60);
+
 /** A plan runs from any chat with a known folder, open or not. */
 const canRunPlan = (
   session: AgentSession,
@@ -175,7 +179,7 @@ const runPlan = async (
     );
     return false;
   }
-  const name = `Ship: ${session.title}`.slice(0, 60);
+  const name = jobName(session);
   const claudePath = readClaudePath();
   const before = await runAgentsCli(claudePath);
   const running = before.ok
@@ -226,6 +230,7 @@ const createBackgroundActions = (deps: BackgroundDeps) => ({
   attach,
   canRunPlan: (session: AgentSession) => canRunPlan(session, deps),
   runPlan: (session: AgentSession) => runPlan(session, deps),
+  jobTitle: jobName,
 });
 
 /**

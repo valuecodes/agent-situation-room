@@ -71,6 +71,37 @@ const toRow = (
   };
 };
 
+/** A job being started for a chat, shown before `claude agents` lists it. */
+type StartingJob = {
+  title: string;
+  provider: string;
+  projectPath?: string;
+  since: number;
+};
+
+/** How long a starting row waits for its job's own row before it goes. */
+const STARTING_TTL_MS = 60_000;
+const STARTING_NOTE = "Starting in the background…";
+
+/** Shown at once in the chat's place, so the click feels instant. */
+const startingRow = (sourceKey: string, job: StartingJob): SessionRow => ({
+  key: `starting:${sourceKey}`,
+  provider: job.provider,
+  title: job.title,
+  projectPath: job.projectPath,
+  lastActivity: job.since,
+  status: "in-progress",
+  live: true,
+  background: false,
+  canRunPlan: false,
+  manuallyCompleted: false,
+  open: "none",
+  openReason: STARTING_NOTE,
+  bucket: "running",
+  section: sectionOf("running", false),
+  placeholder: true,
+});
+
 const renderHtml = (webview: vscode.Webview, extensionUri: vscode.Uri) => {
   const nonce = randomBytes(16).toString("base64");
   const script = webview.asWebviewUri(
@@ -105,6 +136,8 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
   let view: vscode.WebviewView | undefined;
   /** Chats whose plan is being started right now. */
   const running = new Set<string>();
+  /** Source chat key -> its job, until the job's own row is listed. */
+  const starting = new Map<string, StartingJob>();
 
   const adapterFor = (session: AgentSession) =>
     adapters.find((adapter) => adapter.id === session.providerId);
@@ -112,9 +145,20 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
   const buildState = (): DashboardState => {
     const snapshot = store.snapshot();
     const marks = { ...snapshot, now: Date.now() };
-    const rows = snapshot.sessions.map((session) =>
-      toRow(session, adapterFor(session), marks)
-    );
+    for (const [key, job] of starting) {
+      const listed = snapshot.sessions.some(
+        (session) => session.background === true && session.title === job.title
+      );
+      if (listed || marks.now - job.since > STARTING_TTL_MS) {
+        starting.delete(key);
+      }
+    }
+    const rows = [
+      ...[...starting].map(([key, job]) => startingRow(key, job)),
+      ...snapshot.sessions.map((session) =>
+        toRow(session, adapterFor(session), marks)
+      ),
+    ];
     return {
       rows,
       recap: recapOf(rows.map((row) => row.bucket)),
@@ -216,15 +260,26 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         ) {
           return;
         }
-        // Held until the chat is marked done, so repeated clicks start one job.
+        // Held for the whole launch, so repeated clicks start one job.
         running.add(session.key);
+        // At once, before the launch: a starting row takes the chat's place
+        // (the chat goes to Done; Reopen brings it back). Undone on failure.
+        starting.set(session.key, {
+          title: background.jobTitle(session),
+          provider: adapter.displayName,
+          projectPath: session.projectPath,
+          since: Date.now(),
+        });
+        await store.markCompleted(session.key);
+        let started = false;
         try {
-          if (await background.runPlan(session)) {
-            // The job's row takes the chat's place; Reopen brings it back.
-            await store.markCompleted(session.key);
-          }
+          started = await background.runPlan(session);
         } finally {
           running.delete(session.key);
+          if (!started) {
+            starting.delete(session.key);
+            await store.reopen(session.key);
+          }
         }
         options.refresh();
         return;

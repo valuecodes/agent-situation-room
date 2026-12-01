@@ -139,13 +139,14 @@ const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
   // color (see dashboard.css).
   const item = el("li", `session status-${row.status}`);
   item.dataset.key = row.key;
-  item.draggable = options.reorderable;
+  // A job still starting is not a session yet: nothing to move or act on.
+  const placeholder = row.placeholder === true;
+  item.draggable = options.reorderable && !placeholder;
   const line = el("div", "line");
-  line.append(
-    el("span", "dot"),
-    renderTitle(row, options.reorderable),
-    renderActions(row)
-  );
+  line.append(el("span", "dot"), renderTitle(row, item.draggable));
+  if (!placeholder) {
+    line.append(renderActions(row));
+  }
   const meta = el("div", "meta");
   const [status, ...rest] = rowMeta(row, now, options.showProject);
   const statusPart = el("span", "status", status);

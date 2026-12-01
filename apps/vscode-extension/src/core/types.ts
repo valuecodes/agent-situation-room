@@ -71,6 +71,8 @@ type AgentAdapter = {
      * whether a job now runs it (started now or already running). */
     canRunPlan: (session: AgentSession) => BackgroundCheck;
     runPlan: (session: AgentSession) => Promise<boolean>;
+    /** The title the started job is listed under. */
+    jobTitle: (session: AgentSession) => string;
   };
   /**
    * Optional: calls `onActivity` when the provider likely changed state, so
