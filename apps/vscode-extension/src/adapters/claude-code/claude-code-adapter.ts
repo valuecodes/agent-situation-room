@@ -253,32 +253,43 @@ const createBackgroundActions = (deps: BackgroundDeps) => ({
   jobTitle: jobName,
 });
 
+const watchFiles = (configDir: string, folder: string, glob: string) =>
+  vscode.workspace.createFileSystemWatcher(
+    new vscode.RelativePattern(vscode.Uri.file(join(configDir, folder)), glob)
+  );
+
 /**
- * Claude Code appends to a session's transcript whenever its state moves
- * (a reply finishes, a permission prompt or question appears, a tool runs).
- * Watching those files, for change events only, lets the dashboard refresh
- * right away. Nothing is read here. A new transcript also drops the cached
- * directory scan, so a new chat shows up without waiting for the rescan.
+ * Change events from Claude Code's own files let the dashboard refresh right
+ * away. Nothing is read here: `claude agents --json` stays the only source of
+ * status, so these are only triggers, and the regular poll still covers them.
+ *
+ * - Transcripts (`projects/<dir>/<id>.jsonl`) get a line when a reply
+ *   finishes or a tool runs. A new transcript also drops the cached directory
+ *   scan, so a new chat shows up without waiting for the rescan.
+ * - Live state (`sessions/<pid>.json`) is rewritten the moment a session
+ *   turns busy, idle or waiting, which the transcript misses: the tool call
+ *   is written before its permission prompt shows, and the result only after
+ *   the tool finishes. `*.json` leaves out the `*.key` files there.
  */
-const watchTranscripts = (
+const watchActivity = (
   configDir: string,
   onActivity: () => void,
   onCreate: () => void
 ) => {
-  const watcher = vscode.workspace.createFileSystemWatcher(
-    new vscode.RelativePattern(
-      vscode.Uri.file(join(configDir, "projects")),
-      "*/*.jsonl"
-    )
-  );
+  const transcripts = watchFiles(configDir, "projects", "*/*.jsonl");
+  const liveState = watchFiles(configDir, "sessions", "*.json");
   const subscriptions = [
-    watcher,
-    watcher.onDidCreate(() => {
+    transcripts,
+    transcripts.onDidCreate(() => {
       onCreate();
       onActivity();
     }),
-    watcher.onDidChange(onActivity),
-    watcher.onDidDelete(onActivity),
+    transcripts.onDidChange(onActivity),
+    transcripts.onDidDelete(onActivity),
+    liveState,
+    liveState.onDidCreate(onActivity),
+    liveState.onDidChange(onActivity),
+    liveState.onDidDelete(onActivity),
   ];
   return {
     dispose: () => {
@@ -294,7 +305,7 @@ const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
   const transcripts = createTranscriptReader({ configDir });
   return {
     watch: (onActivity) =>
-      watchTranscripts(configDir, onActivity, transcripts.invalidate),
+      watchActivity(configDir, onActivity, transcripts.invalidate),
     id: PROVIDER_ID,
     displayName: "Claude Code",
     listSessions: (remembered) => {

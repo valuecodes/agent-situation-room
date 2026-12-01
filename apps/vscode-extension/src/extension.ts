@@ -15,6 +15,9 @@ import {
 } from "~/view/open-handoff";
 
 const HIDDEN_POLL_MS = 30_000;
+// Gap between activity-triggered refreshes. About one `claude agents` run, so
+// a burst of file events costs one follow-up refresh, not a pile of them.
+const ACTIVITY_GAP_MS = 750;
 
 const activate = (context: vscode.ExtensionContext) => {
   // Logs only counts and error kinds, never CLI output or transcript content.
@@ -47,7 +50,9 @@ const activate = (context: vscode.ExtensionContext) => {
     }
     return settings.pollWhenHidden ? HIDDEN_POLL_MS : undefined;
   };
-  const poller = createPoller(() => store.refresh(), pollDelay);
+  const poller = createPoller(() => store.refresh(), pollDelay, {
+    minGapMs: ACTIVITY_GAP_MS,
+  });
 
   const dashboard = createDashboardViewProvider({
     extensionUri: context.extensionUri,
@@ -91,8 +96,10 @@ const activate = (context: vscode.ExtensionContext) => {
     dashboard.update();
   });
 
-  // Agent activity refreshes within about two seconds (throttled), so the
-  // regular interval is only a fallback. Hidden views follow `pollWhenHidden`.
+  // Agent activity (a state change, a permission prompt, a reply) usually
+  // refreshes within about a second: at most one activity gap plus one CLI
+  // run. The regular interval is only a fallback. Hidden views follow
+  // `pollWhenHidden`.
   const onActivity = () => {
     if (
       dashboard.exists() &&

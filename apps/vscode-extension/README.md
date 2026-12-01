@@ -76,17 +76,20 @@ through any documented local interface.
 
 ## How it works
 
-Only documented Claude Code interfaces are used:
+It reads only documented Claude Code interfaces:
 
 - **Live status:** `claude agents --json --all` (Agent View, see
   [code.claude.com/docs/en/agent-view](https://code.claude.com/docs/en/agent-view)).
   It lists running sessions, including those in the VS Code extension, with
   `status` (`busy` / `waiting` / `idle`) and `waitingFor`. It runs within
-  about two seconds whenever a transcript file changes (Claude Code writes to
-  it when a reply finishes, a prompt or question appears, or a tool runs; the
-  extension only watches for the change, it does not read the file for this),
-  when the dashboard is shown, and every 15 seconds as a fallback. While the
-  dashboard is hidden it does not run, unless `pollWhenHidden` is on.
+  about a second whenever Claude Code changes a transcript (a reply finishes,
+  a tool runs) or a live state file in `~/.claude/sessions/*.json` (a session
+  turns busy, idle or waits for a permission or answer). The extension only
+  watches these files for changes and does not read them. The state files are
+  not a documented interface, so if Claude Code stops writing them the status
+  updates on the 15-second fallback instead. It also runs when the dashboard
+  is shown, and every 15 seconds as a fallback. While the dashboard is hidden
+  it does not run, unless `pollWhenHidden` is on.
 - **Open Chat:** the Claude Code extension's URI handler
   `vscode://anthropic.claude-code/open?session=<id>`
   ([docs](https://code.claude.com/docs/en/vs-code)). It focuses the tab if the
