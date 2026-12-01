@@ -40,7 +40,7 @@ const STOP_CONFIRM = "Stop Job";
 const canStop = (session: AgentSession, adapter: AgentAdapter | undefined) =>
   adapter?.background !== undefined &&
   session.background === true &&
-  session.live;
+  session.jobRunning === true;
 
 const toRow = (
   session: AgentSession,
@@ -342,10 +342,16 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
             },
             STOP_CONFIRM
           );
-          if (choice !== STOP_CONFIRM) {
+          // It may have finished while the dialog was open.
+          const current = store.find(session.key);
+          if (
+            choice !== STOP_CONFIRM ||
+            current === undefined ||
+            !canStop(current, adapter)
+          ) {
             return;
           }
-          await background.stop(session);
+          await background.stop(current);
         } finally {
           stopping.delete(session.key);
         }

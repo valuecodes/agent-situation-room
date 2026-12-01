@@ -29,6 +29,9 @@ type AgentSession = {
   live: boolean;
   /** Runs as a background session (outside any terminal or editor tab). */
   background?: boolean;
+  /** A background job still working or blocked: it can be stopped. A
+   * finished job's process may stay live, so `live` alone does not say. */
+  jobRunning?: true;
 };
 
 /** Metadata the core keeps for sessions it has seen live (no content). */
