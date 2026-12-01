@@ -67,9 +67,10 @@ type AgentAdapter = {
   /** Optional: run a chat's plan as a background session, and attach to one. */
   background?: {
     attach: (session: AgentSession) => void;
-    /** Ship the chat's plan in a fresh background session. */
+    /** Ship the chat's plan in a fresh background session. Resolves to
+     * whether a job now runs it (started now or already running). */
     canRunPlan: (session: AgentSession) => BackgroundCheck;
-    runPlan: (session: AgentSession) => Promise<void>;
+    runPlan: (session: AgentSession) => Promise<boolean>;
   };
   /**
    * Optional: calls `onActivity` when the provider likely changed state, so

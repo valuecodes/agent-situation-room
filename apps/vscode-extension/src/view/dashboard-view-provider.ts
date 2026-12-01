@@ -61,7 +61,10 @@ const toRow = (
     statusDetail: session.statusDetail,
     live: session.live,
     background: session.background === true,
-    canRunPlan: adapter?.background?.canRunPlan(session).ok === true,
+    // Marked done means its plan already went to a job (or the user settled it).
+    canRunPlan:
+      !marks.manual.has(session.key) &&
+      adapter?.background?.canRunPlan(session).ok === true,
     manuallyCompleted: marks.manual.has(session.key),
     open: check.kind,
     openReason: check.kind === "chat" ? undefined : check.reason,
@@ -100,6 +103,8 @@ const renderHtml = (webview: vscode.Webview, extensionUri: vscode.Uri) => {
 const createDashboardViewProvider = (options: ProviderOptions) => {
   const { store, adapters } = options;
   let view: vscode.WebviewView | undefined;
+  /** Chats whose plan is being started right now. */
+  const running = new Set<string>();
 
   const adapterFor = (session: AgentSession) =>
     adapters.find((adapter) => adapter.id === session.providerId);
@@ -204,10 +209,24 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
       }
       case "runPlan": {
         const background = adapter.background;
-        if (background?.canRunPlan(session).ok === true) {
-          await background.runPlan(session);
-          options.refresh();
+        if (
+          running.has(session.key) ||
+          store.snapshot().manual.has(session.key) ||
+          background?.canRunPlan(session).ok !== true
+        ) {
+          return;
         }
+        // Held until the chat is marked done, so repeated clicks start one job.
+        running.add(session.key);
+        try {
+          if (await background.runPlan(session)) {
+            // The job's row takes the chat's place; Reopen brings it back.
+            await store.markCompleted(session.key);
+          }
+        } finally {
+          running.delete(session.key);
+        }
+        options.refresh();
         return;
       }
       case "attach": {

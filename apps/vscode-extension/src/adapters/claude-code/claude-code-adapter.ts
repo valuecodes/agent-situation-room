@@ -15,6 +15,7 @@ import {
   checkPlanFile,
   hasShipFeature,
 } from "~/adapters/claude-code/plan-file";
+import { isLiveEntry } from "~/adapters/claude-code/status";
 import {
   createTranscriptReader,
   resolveConfigDir,
@@ -137,14 +138,18 @@ const canRunPlan = (
 /**
  * Finds the chat's plan (the path plan mode recorded, never its content),
  * checks it and `/ship-feature`, and starts a fresh background session that
- * ships it. A launch that fails or times out is checked against
+ * ships it. A job already running under the same name is not started
+ * again. A launch that fails or times out is checked against
  * `claude agents` first: it may have started anyway, and a retry would
- * start it twice.
+ * start it twice. Resolves to whether a job now runs the chat's plan.
  */
-const runPlan = async (session: AgentSession, deps: BackgroundDeps) => {
+const runPlan = async (
+  session: AgentSession,
+  deps: BackgroundDeps
+): Promise<boolean> => {
   const { projectPath } = session;
   if (projectPath === undefined) {
-    return;
+    return false;
   }
   const file = await deps.transcripts.find(session.sessionId, projectPath);
   const meta =
@@ -155,23 +160,38 @@ const runPlan = async (session: AgentSession, deps: BackgroundDeps) => {
     void vscode.window.showWarningMessage(
       "No plan found in this chat. Make one in plan mode first."
     );
-    return;
+    return false;
   }
   const planFile = await checkPlanFile(deps.configDir, meta.planFile);
   if (planFile === undefined) {
     void vscode.window.showErrorMessage(
       "The chat's plan is not a plain plan file in the Claude Code plans folder, so it was not run."
     );
-    return;
+    return false;
   }
   if (!(await hasShipFeature(deps.configDir, projectPath))) {
     void vscode.window.showErrorMessage(
       "No /ship-feature command found in ~/.claude/commands or the project's .claude/commands."
     );
-    return;
+    return false;
   }
   const name = `Ship: ${session.title}`.slice(0, 60);
   const claudePath = readClaudePath();
+  const before = await runAgentsCli(claudePath);
+  const running = before.ok
+    ? before.entries.find(
+        (entry) =>
+          entry.kind === "background" &&
+          entry.name === name &&
+          isLiveEntry(entry)
+      )
+    : undefined;
+  if (running !== undefined) {
+    void vscode.window.showInformationMessage(
+      "This chat's plan is already running in the background. Click its row in the dashboard to attach."
+    );
+    return true;
+  }
   // `startedAt` is in milliseconds; a second of slack for clock rounding.
   const clickedAt = Date.now() - 1000;
   const result = await runPlanInBackground(
@@ -191,38 +211,22 @@ const runPlan = async (session: AgentSession, deps: BackgroundDeps) => {
       );
     if (!started) {
       void vscode.window.showErrorMessage(result.error);
-      return;
+      return false;
     }
   }
   const id =
     result.ok && result.shortId !== undefined ? ` (${result.shortId})` : "";
   void vscode.window.showInformationMessage(
-    `The plan is shipping in the background${id}. It is listed in the dashboard: click it to attach, and answer there when it asks.`
+    `The plan is shipping in the background${id}. Its row replaces this chat in the dashboard: click it to attach, and answer there when it asks.`
   );
+  return true;
 };
 
-/** One run at a time per session, so a double click starts it once. */
-const createBackgroundActions = (deps: BackgroundDeps) => {
-  const shipping = new Set<string>();
-
-  const runPlanOnce = async (session: AgentSession) => {
-    if (shipping.has(session.key)) {
-      return;
-    }
-    shipping.add(session.key);
-    try {
-      await runPlan(session, deps);
-    } finally {
-      shipping.delete(session.key);
-    }
-  };
-
-  return {
-    attach,
-    canRunPlan: (session: AgentSession) => canRunPlan(session, deps),
-    runPlan: runPlanOnce,
-  };
-};
+const createBackgroundActions = (deps: BackgroundDeps) => ({
+  attach,
+  canRunPlan: (session: AgentSession) => canRunPlan(session, deps),
+  runPlan: (session: AgentSession) => runPlan(session, deps),
+});
 
 /**
  * Claude Code appends to a session's transcript whenever its state moves
