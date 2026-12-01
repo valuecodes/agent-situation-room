@@ -20,6 +20,7 @@ const row = (fields: Partial<SessionRow>): SessionRow => ({
   live: true,
   background: false,
   canRunPlan: false,
+  canStop: false,
   manuallyCompleted: false,
   open: "chat",
   bucket: "attention",

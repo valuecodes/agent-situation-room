@@ -20,6 +20,7 @@ const ICONS = {
     "M5.5 10.5l-3 3",
   ],
   play: ["M5 3.5v9l7-4.5z"],
+  stop: ["M4.5 4.5h7v7h-7z"],
 } satisfies Record<string, string[]>;
 
 const icon = (name: keyof typeof ICONS, filled = false) => {
@@ -56,10 +57,13 @@ const iconButton = (
   return node;
 };
 
-/** Run in background, Done, Snooze and Pin, shown on hover or keyboard
- * focus. */
+/** Stop job, Run in background, Done, Snooze and Pin, shown on hover or
+ * keyboard focus. */
 const renderActions = (row: SessionRow) => {
   const actions = el("div", "row-actions");
+  if (row.canStop) {
+    actions.append(iconButton("Stop job", "stopJob", row, icon("stop")));
+  }
   if (row.canRunPlan) {
     actions.append(
       iconButton(

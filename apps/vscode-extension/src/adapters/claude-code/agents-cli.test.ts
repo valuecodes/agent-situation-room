@@ -7,6 +7,8 @@ import {
   planRunArgs,
   runAgentsCli,
   runPlanInBackground,
+  runStop,
+  stopArgs,
 } from "~/adapters/claude-code/agents-cli";
 
 const ID = "d048917d-78eb-4912-b5d0-1e8edd279a06";
@@ -125,6 +127,20 @@ describe("background helpers", () => {
 
   it("attaches by the short id", () => {
     expect(attachArgs(ID)).toStrictEqual(["attach", "d048917d"]);
+  });
+
+  it("stops by the short id", () => {
+    expect(stopArgs(ID)).toStrictEqual(["stop", "d048917d"]);
+  });
+});
+
+describe("runStop", () => {
+  it("reports a missing CLI with a settings hint", async () => {
+    const result = await runStop("/nonexistent/claude-binary", stopArgs(ID));
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.error).toContain(
+      "agentSituationRoom.claudePath"
+    );
   });
 });
 

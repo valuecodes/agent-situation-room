@@ -73,6 +73,8 @@ type AgentAdapter = {
      * whether a job now runs it (started now or already running). */
     canRunPlan: (session: AgentSession) => BackgroundCheck;
     runPlan: (session: AgentSession) => Promise<boolean>;
+    /** Stops a running background session; its conversation is kept. */
+    stop: (session: AgentSession) => Promise<void>;
     /** The title the started job is listed under. */
     jobTitle: (session: AgentSession) => string;
   };
