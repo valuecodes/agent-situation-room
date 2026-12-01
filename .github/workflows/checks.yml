@@ -9,44 +9,93 @@ on:
 permissions: {}
 
 jobs:
+  # All six checks in one job: billing rounds each job up to a whole minute and
+  # every job reinstalls the workspace (30-60 s), while the checks themselves
+  # take seconds, so a job per check cost several times the runner time.
   check:
-    name: ${{ matrix.task }}
+    name: check
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        # Root package.json script names.
-        task: [typecheck, lint, knip, "format:check", test, build]
+    outputs:
+      workflows: ${{ steps.workflows.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 1
+          # A PR checks out its merge commit, whose first parent is the base
+          # branch's tip, so two commits are enough to list the PR's changes.
+          # A push (a rebase-merged PR is several commits) diffs against its
+          # `before`, which needs the history. `fromJSON`, since a bare 0 is
+          # falsy in an expression and `&& 0 ||` would pick 2.
+          fetch-depth: ${{ fromJSON(github.event_name == 'push' && '0' || '2') }}
+
+      # Whether `workflow-lint` has anything to lint: whether the PR's whole diff,
+      # or a push since its `before`, changes `.github/`. A push whose `before`
+      # is missing (a new branch, a force-push) always lints.
+      - name: Detect workflow changes
+        id: workflows
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) base=HEAD^1 ;;
+            push) base="$BEFORE" ;;
+            *) base= ;;
+          esac
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null \
+            || ! git diff --quiet "$base" HEAD -- .github; then
+            echo "changed=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >>"$GITHUB_OUTPUT"
+          fi
 
       # zizmor prefers the `$/` self-repository syntax, but actionlint 1.7.12
       # rejects it; switch once actionlint accepts `$/`.
       - name: Setup
+        id: setup
         uses: ./.github/actions/setup # zizmor: ignore[self-repository]
 
-      # Turbo's local cache, restored from the latest run of the same task so an
-      # unchanged package replays instead of rerunning. Only typecheck, test and
-      # build go through Turbo; lint, knip and format:check have no `.turbo`.
+      # Turbo's local cache, restored from the latest run so an unchanged
+      # package replays instead of rerunning. typecheck, test and build go
+      # through Turbo; lint, knip and format:check have no `.turbo`. A PR's
+      # cache is scoped to its merge ref, so its first run starts cold. The
+      # cache is saved only when the whole job passes.
       - name: Turbo cache
-        if: contains(fromJSON('["typecheck", "test", "build"]'), matrix.task)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo
-          key: turbo-${{ runner.os }}-${{ matrix.task }}-${{ github.sha }}
-          restore-keys: turbo-${{ runner.os }}-${{ matrix.task }}-
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
 
-      # The task name goes through `env`, never straight into `run`.
-      - name: Run ${{ matrix.task }}
-        env:
-          TASK: ${{ matrix.task }}
-        run: pnpm "$TASK"
+      # Each check runs even after an earlier one failed (`!cancelled()`), so
+      # one run reports every failure; any failed step fails the job. Without
+      # an installed workspace none can run, so a failed Setup stops them.
+      - name: typecheck
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm typecheck
+
+      - name: test
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm test
+
+      - name: build
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm build
+
+      - name: lint
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm lint
+
+      - name: knip
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm knip
+
+      - name: format:check
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm format:check
 
   # gitleaks over the full git history, at the version pinned in the reusable
   # workflow. It reads `.gitleaks.toml` here if one is added.
@@ -92,8 +141,11 @@ jobs:
           category: "/language:${{ matrix.language }}"
 
   # actionlint (with shellcheck on `run:` scripts) and zizmor over the workflow
-  # and action files.
+  # and action files, only when they changed (a skipped job is not billed).
+  # `!cancelled()` keeps it running when a check above failed.
   workflow-lint:
+    needs: [check]
+    if: ${{ !cancelled() && needs.check.outputs.workflows == 'true' }}
     permissions:
       contents: read
     uses: valuecodes/maintain-kit/.github/workflows/workflow-lint.yml@e5bf1d24a413d9312cd2051c39ef44ddd9358be5 # v1.0.0

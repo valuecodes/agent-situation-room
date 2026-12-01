@@ -3,6 +3,15 @@ name: Feature branch CI
 on:
   pull_request:
     branches: [main]
+    # `ready_for_review` runs the checks a draft skipped.
+    types: [opened, synchronize, reopened, ready_for_review]
+    # No check reads docs, so a docs-only PR runs nothing: no format:check and
+    # no secret-scan before merge. The pre-commit hook still runs both, and the
+    # push to main runs every check. If a required status check is ever added,
+    # a path-filtered PR would wait on it forever.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
 
 permissions: {}
 
@@ -13,24 +22,10 @@ concurrency:
 
 jobs:
   checks:
+    # A draft runs nothing until it is marked ready for review.
+    if: ${{ !github.event.pull_request.draft }}
     permissions:
       actions: read
       contents: read
       security-events: write
     uses: ./.github/workflows/checks.yml # zizmor: ignore[self-repository]
-
-  # The one check to require in branch protection. `if: always()` makes it run
-  # even when a check failed, so it reports a failure instead of skipping.
-  all-passed:
-    name: all-passed
-    runs-on: ubuntu-latest
-    timeout-minutes: 1
-    if: always()
-    needs: [checks]
-    permissions: {}
-    steps:
-      - name: Check results
-        env:
-          RESULT: ${{ needs.checks.result }}
-        run: |
-          [ "$RESULT" = success ] || { echo "checks ended with: $RESULT"; exit 1; }
