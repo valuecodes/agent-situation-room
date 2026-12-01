@@ -80,6 +80,32 @@ const fromCli = (cli: CliResult): AgentSession[] => {
   });
 };
 
+/** How much a status needs you, for choosing among duplicate entries. */
+const URGENCY: Record<SessionStatus, number> = {
+  permission: 5,
+  question: 4,
+  "in-progress": 3,
+  idle: 2,
+  unknown: 1,
+  completed: 0,
+};
+
+/**
+ * One conversation can run in two processes at once (e.g. an older copy left
+ * idle after it was resumed elsewhere), so `claude agents` lists it twice.
+ * The live entry wins, then the one that most needs you, then the newest:
+ * a question in one copy is never hidden behind the other's idle.
+ */
+const preferEntry = (a: AgentSession, b: AgentSession): AgentSession => {
+  if (a.live !== b.live) {
+    return a.live ? a : b;
+  }
+  if (URGENCY[a.status] !== URGENCY[b.status]) {
+    return URGENCY[a.status] > URGENCY[b.status] ? a : b;
+  }
+  return (b.lastActivity ?? 0) > (a.lastActivity ?? 0) ? b : a;
+};
+
 const fromRemembered = (
   entry: RememberedSession,
   detail: string
@@ -197,9 +223,11 @@ const collectClaudeSessions = async (
   const cli = await options.runCli();
   const sessions = new Map<string, AgentSession>();
   for (const session of fromCli(cli)) {
-    if (!sessions.has(session.key)) {
-      sessions.set(session.key, session);
-    }
+    const listed = sessions.get(session.key);
+    sessions.set(
+      session.key,
+      listed === undefined ? session : preferEntry(listed, session)
+    );
   }
   const staleDetail = cli.ok ? "Not running" : "Live status unavailable";
   for (const entry of remembered) {
@@ -231,4 +259,4 @@ const collectClaudeSessions = async (
   };
 };
 
-export { collectClaudeSessions, PROVIDER_ID, transcriptDetails };
+export { collectClaudeSessions, preferEntry, PROVIDER_ID, transcriptDetails };
