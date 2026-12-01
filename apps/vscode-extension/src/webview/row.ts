@@ -3,8 +3,6 @@ import { el } from "~/webview/dom";
 import { rowMeta, STATUS_LABELS } from "~/webview/format";
 
 type RowOptions = {
-  /** False while a tile filter hides some rows. */
-  reorderable: boolean;
   /** True when rows from several projects are listed. */
   showProject: boolean;
 };
@@ -135,8 +133,8 @@ const renderTitle = (row: SessionRow, reorderable: boolean) => {
  * reorder; a plain click still opens it (see main.ts).
  */
 const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
-  // Colored by its own status; tiles and section headers use the group
-  // color (see dashboard.css).
+  // Colored by its own status; section header counts use the group color
+  // (see dashboard.css).
   const item = el("li", `session status-${row.status}`);
   // Background jobs (and one still starting) get an open ring for a dot,
   // spinning while the job works (see dashboard.css).
@@ -146,7 +144,7 @@ const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
   item.dataset.key = row.key;
   // A job still starting is not a session yet: nothing to move or act on.
   const placeholder = row.placeholder === true;
-  item.draggable = options.reorderable && !placeholder;
+  item.draggable = !placeholder;
   const line = el("div", "line");
   line.append(el("span", "dot"), renderTitle(row, item.draggable));
   if (!placeholder) {

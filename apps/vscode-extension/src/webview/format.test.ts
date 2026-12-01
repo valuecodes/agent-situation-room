@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SessionRow } from "~/view/messages";
 import {
-  filterRows,
+  filterByProject,
   formatRelative,
   formatUntil,
   groupRows,
@@ -120,27 +120,21 @@ describe("format helpers", () => {
     ]);
   });
 
-  it("filters by project and recap bucket", () => {
+  it("filters by project", () => {
     const rows = [
-      row({ key: "a", projectPath: "/w/a", bucket: "attention" }),
-      row({ key: "b", projectPath: "/w/b", bucket: "running" }),
-      row({ key: "c", projectPath: "/w/a", bucket: "completed" }),
-      row({ key: "d", bucket: "attention" }),
+      row({ key: "a", projectPath: "/w/a" }),
+      row({ key: "b", projectPath: "/w/b" }),
+      row({ key: "c", projectPath: "/w/a" }),
+      row({ key: "d" }),
     ];
-    const keys = (project: string, bucket: string, current?: string) =>
-      filterRows(rows, { project, bucket }, current).map((r) => r.key);
-    expect(keys("all", "all")).toStrictEqual(["a", "b", "c", "d"]);
-    expect(keys("/w/a", "all")).toStrictEqual(["a", "c"]);
-    expect(keys("all", "attention")).toStrictEqual(["a", "d"]);
-    expect(keys("none", "attention")).toStrictEqual(["d"]);
+    const keys = (project: string, current?: string) =>
+      filterByProject(rows, project, current).map((r) => r.key);
+    expect(keys("all")).toStrictEqual(["a", "b", "c", "d"]);
+    expect(keys("/w/a")).toStrictEqual(["a", "c"]);
+    expect(keys("none")).toStrictEqual(["d"]);
     // "current" is this window's folder, and all projects without one.
-    expect(keys("current", "all", "/w/b/")).toStrictEqual(["b"]);
-    expect(keys("current", "all", undefined)).toStrictEqual([
-      "a",
-      "b",
-      "c",
-      "d",
-    ]);
+    expect(keys("current", "/w/b/")).toStrictEqual(["b"]);
+    expect(keys("current", undefined)).toStrictEqual(["a", "b", "c", "d"]);
   });
 
   it("groups rows into sections in order, keeping the row order", () => {
@@ -171,25 +165,28 @@ describe("format helpers", () => {
 
   it("restores saved view state and rejects invalid values", () => {
     expect(readViewState(undefined)).toStrictEqual({
-      filters: { project: "current", bucket: "all" },
+      filters: { project: "current" },
       collapsed: ["done"],
     });
     expect(
       readViewState({
         projectFilter: "/w/a",
-        bucket: "running",
         collapsed: ["active", "bogus"],
       })
     ).toStrictEqual({
-      filters: { project: "/w/a", bucket: "running" },
+      filters: { project: "/w/a" },
       collapsed: ["active"],
     });
-    expect(
-      readViewState({ projectFilter: 4, bucket: "bogus", collapsed: "x" })
-    ).toStrictEqual({
-      filters: { project: "current", bucket: "all" },
+    expect(readViewState({ projectFilter: 4, collapsed: "x" })).toStrictEqual({
+      filters: { project: "current" },
       collapsed: ["done"],
     });
+  });
+
+  it("ignores the tile filter saved by older versions", () => {
+    expect(
+      readViewState({ projectFilter: "/w/a", bucket: "running" }).filters
+    ).toStrictEqual({ project: "/w/a" });
   });
 
   it("ignores the project saved by older versions, so current applies", () => {

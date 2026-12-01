@@ -29,72 +29,14 @@ select {
   font: inherit;
 }
 
-/* Recap tiles: 4 across when there is room, 2 x 2 in a narrow sidebar. */
-.recap {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
-  gap: 6px;
-  padding-top: 10px;
-}
-
-.tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 8px 10px;
-  color: var(--vscode-foreground);
-  background: var(--vscode-editorWidget-background, transparent);
-  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
-  border-radius: 4px;
-  text-align: left;
-}
-
-.tile:hover:not(:disabled) {
-  background: var(--vscode-list-hoverBackground);
-}
-
-.tile[aria-pressed="true"] {
-  border-color: var(--vscode-focusBorder);
-  background: var(--vscode-list-activeSelectionBackground);
-  color: var(--vscode-list-activeSelectionForeground);
-}
-
-.tile .count {
-  font-size: 1.6em;
-  font-weight: 600;
-  line-height: 1.1;
-}
-
-.tile .label {
-  color: var(--vscode-descriptionForeground);
-  font-size: 0.85em;
-}
-
-.tile[aria-pressed="true"] .label {
-  color: inherit;
-}
-
-/* One color per group, shared by its recap tile and its section badge.
-   Rows use their status color instead (below). */
-.group-attention {
-  --group-color: var(--vscode-charts-orange);
-}
-
-.group-running {
-  --group-color: var(--vscode-charts-green);
-}
-
+/* Count badge colors: Active's badges use their rows' status colors
+   (below), Snoozed is purple, and Done and Pinned stay neutral. */
 .group-snoozed {
-  --group-color: var(--vscode-charts-purple);
+  --badge-color: var(--vscode-charts-purple);
 }
 
-.group-completed {
-  --group-color: var(--vscode-descriptionForeground);
-}
-
-.tile .count {
-  color: var(--group-color);
+.section-count[class*="status-"] {
+  --badge-color: var(--status-color);
 }
 
 /* Sections */
@@ -104,6 +46,7 @@ select {
 
 .section > summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 4px 0;
@@ -131,13 +74,43 @@ select {
   transform: rotate(90deg);
 }
 
+/* Styled like VS Code's own count badges; Done and Pinned keep the theme's
+   neutral badge colors. */
 .section-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
   padding: 0 6px;
-  border: 1px solid currentcolor;
-  border-radius: 8px;
-  color: var(--group-color, var(--vscode-descriptionForeground));
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+  border-radius: 9px;
+  font-size: 11px;
   font-weight: normal;
   letter-spacing: normal;
+  line-height: 1;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+/* A colored badge is tinted with its color so it reads at a glance; the
+   number keeps the normal text color. */
+.section-count:is(.group-snoozed, [class*="status-"]) {
+  color: var(--vscode-foreground);
+  background: color-mix(in srgb, var(--badge-color) 25%, transparent);
+  border-color: color-mix(in srgb, var(--badge-color) 60%, transparent);
+}
+
+.section-count:is(.group-snoozed, [class*="status-"])::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--badge-color);
 }
 
 .error {
@@ -205,7 +178,7 @@ select {
   box-shadow: inset 0 -2px 0 var(--vscode-focusBorder);
 }
 
-/* Rows show their own status (tiles and section headers show the group):
+/* Rows show their own status (section header counts show the group):
    colors ranked by urgency, plus a shape that does not rely on color. */
 .status-permission {
   --status-color: var(--vscode-charts-red);

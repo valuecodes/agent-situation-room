@@ -1,8 +1,8 @@
 import type { AgentSession } from "~/core/types";
 
 /**
- * What a conversation needs from you, used for the recap tiles and the
- * filter. `attention` is the inbox: waiting on a permission or an answer,
+ * What a conversation needs from you, used for the view badge and the
+ * section header counts. `attention` is the inbox: waiting on a permission or an answer,
  * finished and ready for review, stopped, or in a state we cannot read.
  * `completed` is only what the user marked complete.
  */

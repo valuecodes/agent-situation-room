@@ -36,7 +36,7 @@ type SessionRow = {
 
 type DashboardState = {
   rows: SessionRow[];
-  /** Counts over all projects (the badge); the tiles count the filtered ones. */
+  /** Counts over all projects, for the view badge. */
   recap: Recap;
   /** This window's first folder, for the "Current project" filter. */
   currentProject?: string;

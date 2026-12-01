@@ -2,7 +2,7 @@ import type { Bucket, Section } from "~/core/sections";
 import type { SessionStatus } from "~/core/types";
 import type { SessionRow } from "~/view/messages";
 
-type Filters = { project: string; bucket: string };
+type Filters = { project: string };
 
 const ALL = "all";
 const CURRENT = "current";
@@ -17,19 +17,11 @@ const STATUS_LABELS: Record<SessionStatus, string> = {
   completed: "Done",
 };
 
-/** Recap tiles, in display order. */
-const BUCKETS: { bucket: Bucket; label: string }[] = [
-  { bucket: "attention", label: "Needs attention" },
-  { bucket: "running", label: "Running" },
-  { bucket: "snoozed", label: "Snoozed" },
-  { bucket: "completed", label: "Done" },
-];
-
 type SectionInfo = {
   section: Section;
   label: string;
   hint: string;
-  /** The recap tile it matches, for its color; Pinned mixes groups. */
+  /** Its group, for the count badge's color; Pinned mixes groups. */
   bucket?: Bucket;
 };
 
@@ -155,15 +147,6 @@ const filterByProject = (
   );
 };
 
-const filterRows = (
-  rows: SessionRow[],
-  filters: Filters,
-  currentProject: string | undefined
-): SessionRow[] =>
-  filterByProject(rows, filters.project, currentProject).filter(
-    (row) => filters.bucket === ALL || row.bucket === filters.bucket
-  );
-
 /**
  * Rows per section, in section order, skipping empty ones. Rows arrive in
  * the user's order (new ones on top, then where they were dragged), so a
@@ -180,7 +163,8 @@ const groupRows = (
 /**
  * Restores saved view state, falling back to defaults for anything invalid.
  * The project choice is saved as `projectFilter`; older saved state (with
- * `project`) is ignored so the new default, the current project, applies.
+ * `project`) is ignored so the new default, the current project, applies,
+ * and so is the `bucket` filter older versions saved from the recap tiles.
  */
 const readViewState = (
   value: unknown
@@ -189,15 +173,9 @@ const readViewState = (
     typeof value === "object" && value !== null
       ? (value as {
           projectFilter?: unknown;
-          bucket?: unknown;
           collapsed?: unknown;
         })
       : {};
-  const bucket =
-    typeof saved.bucket === "string" &&
-    BUCKETS.some((tile) => tile.bucket === saved.bucket)
-      ? saved.bucket
-      : ALL;
   const collapsed = Array.isArray(saved.collapsed)
     ? SECTIONS.map((info) => info.section).filter((section) =>
         (saved.collapsed as unknown[]).includes(section)
@@ -207,7 +185,6 @@ const readViewState = (
     filters: {
       project:
         typeof saved.projectFilter === "string" ? saved.projectFilter : CURRENT,
-      bucket,
     },
     collapsed,
   };
@@ -216,10 +193,8 @@ const readViewState = (
 export type { Filters };
 export {
   ALL,
-  BUCKETS,
   CURRENT,
   filterByProject,
-  filterRows,
   formatRelative,
   formatUntil,
   groupRows,
