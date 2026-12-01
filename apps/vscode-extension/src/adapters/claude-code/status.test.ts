@@ -75,10 +75,32 @@ describe("mapClaudeStatus", () => {
     ).toBe("permission");
   });
 
-  it("prefers the live status over the background state", () => {
+  it("prefers the live status over the state of an entry of unknown kind", () => {
     expect(
       mapClaudeStatus(entry({ status: "idle", state: "working" })).status
     ).toBe("idle");
+  });
+
+  it("follows a background job's state while it waits between turns", () => {
+    const job = { kind: "background", status: "idle" };
+    expect(mapClaudeStatus(entry({ ...job, state: "working" })).status).toBe(
+      "in-progress"
+    );
+    expect(mapClaudeStatus(entry({ ...job, state: "done" }))).toStrictEqual({
+      status: "idle",
+      detail: "Background task finished",
+    });
+    // Waiting on the user still wins.
+    expect(
+      mapClaudeStatus(
+        entry({
+          kind: "background",
+          status: "waiting",
+          waitingFor: "input needed",
+          state: "working",
+        })
+      ).status
+    ).toBe("question");
   });
 
   it("returns unknown when nothing is reported", () => {

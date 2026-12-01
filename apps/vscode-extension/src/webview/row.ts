@@ -138,6 +138,11 @@ const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
   // Colored by its own status; tiles and section headers use the group
   // color (see dashboard.css).
   const item = el("li", `session status-${row.status}`);
+  // Background jobs (and one still starting) get an open ring for a dot,
+  // spinning while the job works (see dashboard.css).
+  if (row.background || row.placeholder === true) {
+    item.classList.add("is-background");
+  }
   item.dataset.key = row.key;
   // A job still starting is not a session yet: nothing to move or act on.
   const placeholder = row.placeholder === true;

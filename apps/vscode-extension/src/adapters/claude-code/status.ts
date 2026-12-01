@@ -21,26 +21,8 @@ const fromWaitingFor = (
   return { status: "unknown", detail: `Waiting for: ${waitingFor}` };
 };
 
-/** Maps one `claude agents --json` entry to the dashboard status. */
-const mapClaudeStatus = (entry: AgentsEntry): MappedStatus => {
-  switch (entry.status) {
-    case "busy": {
-      return { status: "in-progress" };
-    }
-    case "waiting": {
-      return fromWaitingFor(entry.waitingFor, {
-        status: "unknown",
-        detail: "Waiting",
-      });
-    }
-    case "idle": {
-      return { status: "idle" };
-    }
-    case undefined:
-    default: {
-      break;
-    }
-  }
+/** The documented background `state` values. */
+const fromState = (entry: AgentsEntry): MappedStatus => {
   switch (entry.state) {
     case "working": {
       return { status: "in-progress" };
@@ -63,6 +45,39 @@ const mapClaudeStatus = (entry: AgentsEntry): MappedStatus => {
       return { status: "unknown", detail: `State: ${entry.state}` };
     }
   }
+};
+
+/** Maps one `claude agents --json` entry to the dashboard status. */
+const mapClaudeStatus = (entry: AgentsEntry): MappedStatus => {
+  // A background job's `state` is its lifecycle; `status` only tells whether
+  // a turn is running, so it reads idle while the job waits between turns
+  // (e.g. for CI). Only a wait on the user beats the state.
+  if (
+    entry.kind === "background" &&
+    entry.state !== undefined &&
+    entry.status !== "waiting"
+  ) {
+    return fromState(entry);
+  }
+  switch (entry.status) {
+    case "busy": {
+      return { status: "in-progress" };
+    }
+    case "waiting": {
+      return fromWaitingFor(entry.waitingFor, {
+        status: "unknown",
+        detail: "Waiting",
+      });
+    }
+    case "idle": {
+      return { status: "idle" };
+    }
+    case undefined:
+    default: {
+      break;
+    }
+  }
+  return fromState(entry);
 };
 
 /** Whether the entry describes a running process (status is live-only). */
