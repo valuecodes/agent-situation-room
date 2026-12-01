@@ -1,6 +1,6 @@
 import type { Place } from "~/core/order";
 import { recapOf } from "~/core/sections";
-import type { Section } from "~/core/sections";
+import type { Bucket, Section } from "~/core/sections";
 import { isKeyedAction } from "~/view/messages";
 import type {
   DashboardState,
@@ -11,10 +11,8 @@ import type {
 import { el, option } from "~/webview/dom";
 import {
   ALL,
-  BUCKETS,
   CURRENT,
   filterByProject,
-  filterRows,
   groupRows,
   projectName,
   projectOptions,
@@ -25,7 +23,6 @@ import { renderRow } from "~/webview/row";
 
 type SavedState = {
   projectFilter: string;
-  bucket: string;
   collapsed: Section[];
 };
 
@@ -48,45 +45,43 @@ let focusKey: string | undefined;
 const save = () => {
   api.setState({
     projectFilter: filters.project,
-    bucket: filters.bucket,
     collapsed: [...collapsed],
   });
 };
 
 // Skeleton built once, so open dropdowns survive state updates.
 const app = document.querySelector("#app") ?? document.body;
-const recap = el("div", "recap");
 const projectSelect = el("select");
 projectSelect.setAttribute("aria-label", "Filter by project");
 const toolbar = el("div", "toolbar");
 toolbar.append(projectSelect);
 const errorBox = el("div", "errors");
 const sections = el("div", "sections");
-app.append(recap, toolbar, errorBox, sections);
+app.append(toolbar, errorBox, sections);
 
-const tiles = BUCKETS.map(({ bucket, label }) => {
-  const tile = el("button", `tile group-${bucket}`);
-  tile.type = "button";
-  tile.dataset.bucket = bucket;
-  const count = el("span", "count", "–");
-  tile.append(count, el("span", "label", label));
-  recap.append(tile);
-  return { bucket, tile, count };
-});
-
-// Tiles count the chosen project(s), so they match the list below.
-const renderRecap = (current: DashboardState) => {
-  const counts = recapOf(
-    filterByProject(current.rows, filters.project, current.currentProject).map(
-      (row) => row.bucket
-    )
+/** A section header's count badge; a group gets its color dot. */
+const countBadge = (text: string, bucket?: Bucket) =>
+  el(
+    "span",
+    bucket === undefined ? "section-count" : `section-count group-${bucket}`,
+    text
   );
-  for (const { bucket, tile, count } of tiles) {
-    count.textContent = String(counts[bucket]);
-    const pressed = filters.bucket === bucket;
-    tile.setAttribute("aria-pressed", String(pressed));
-    tile.title = pressed ? "Show all" : "Show only these";
-  }
+
+/**
+ * Active holds both groups, so it counts each one (waiting first) instead
+ * of one total. Like every header, it counts only its own rows: pinned
+ * rows show their status themselves, and the view badge counts them.
+ */
+const activeCounts = (rows: SessionRow[]) => {
+  const counts = recapOf(rows.map((row) => row.bucket));
+  return [
+    ...(counts.attention > 0
+      ? [countBadge(`${counts.attention} waiting`, "attention")]
+      : []),
+    ...(counts.running > 0
+      ? [countBadge(`${counts.running} running`, "running")]
+      : []),
+  ];
 };
 
 const syncProjectOptions = (
@@ -131,20 +126,16 @@ const renderSections = (rows: SessionRow[], now: number) => {
       const details = el("details", `section section-${group.section}`);
       details.open = !collapsed.has(group.section);
       details.dataset.section = group.section;
-      // The header takes its group's color, like the matching tile.
-      const summary = el(
-        "summary",
-        group.bucket === undefined ? undefined : `group-${group.bucket}`
-      );
+      const summary = el("summary");
       summary.title = group.hint;
       summary.append(
         el("span", "section-label", group.label),
-        el("span", "section-count", String(group.rows.length))
+        ...(group.section === "active"
+          ? activeCounts(group.rows)
+          : [countBadge(String(group.rows.length), group.bucket)])
       );
       const list = el("ul", "sessions");
-      // With a tile filter on, hidden rows would make a move ambiguous.
       const options = {
-        reorderable: filters.bucket === ALL,
         // "Current" falls back to all projects without a folder open.
         showProject:
           filters.project === ALL ||
@@ -166,12 +157,11 @@ const render = () => {
     return;
   }
   syncProjectOptions(state.rows, state.currentProject);
-  renderRecap(state);
   errorBox.replaceChildren(
     ...state.errors.map((error) => el("div", "error", error))
   );
   renderSections(
-    filterRows(state.rows, filters, state.currentProject),
+    filterByProject(state.rows, filters.project, state.currentProject),
     Date.now()
   );
   // Keep the keyboard on the row just moved with Alt+Up/Down, unless focus
@@ -231,20 +221,6 @@ const setFilters = (next: Filters) => {
 
 projectSelect.addEventListener("change", () => {
   setFilters({ ...filters, project: projectSelect.value });
-});
-
-recap.addEventListener("click", (event) => {
-  const tile =
-    event.target instanceof Element
-      ? event.target.closest<HTMLButtonElement>("button[data-bucket]")
-      : null;
-  const bucket = tile?.dataset.bucket;
-  if (bucket !== undefined) {
-    setFilters({
-      ...filters,
-      bucket: filters.bucket === bucket ? ALL : bucket,
-    });
-  }
 });
 
 // `toggle` does not bubble, so listen in the capture phase.
