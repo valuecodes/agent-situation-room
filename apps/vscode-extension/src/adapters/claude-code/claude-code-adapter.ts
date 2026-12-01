@@ -249,16 +249,18 @@ const runPlan = async (
   return true;
 };
 
-/** `claude stop`: the job ends, its conversation is kept for `attach`. */
-const stop = async (session: AgentSession) => {
+/** `claude stop`: the job ends, its conversation is kept for `attach`.
+ * Resolves to whether it stopped. */
+const stop = async (session: AgentSession): Promise<boolean> => {
   const result = await runStop(readClaudePath(), stopArgs(session.sessionId));
   if (result.ok) {
     void vscode.window.showInformationMessage(
-      "Stopped. Its conversation is kept: click its row to attach and resume."
+      "Stopped and moved to Done. Its conversation is kept: click its row to attach and resume."
     );
-  } else {
-    void vscode.window.showErrorMessage(result.error);
+    return true;
   }
+  void vscode.window.showErrorMessage(result.error);
+  return false;
 };
 
 const createBackgroundActions = (deps: BackgroundDeps) => ({

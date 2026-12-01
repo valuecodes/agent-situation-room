@@ -351,7 +351,10 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
           ) {
             return;
           }
-          await background.stop(current);
+          // Stopping it from here settles it, like Done: Reopen undoes it.
+          if (await background.stop(current)) {
+            await store.markCompleted(current.key);
+          }
         } finally {
           stopping.delete(session.key);
         }
