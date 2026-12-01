@@ -16,9 +16,6 @@ describe("parseWebviewMessage", () => {
       type: "open",
       key: "claude-code:a",
     });
-    expect(
-      parseWebviewMessage({ type: "moveToBackground", key: "k" })
-    ).toStrictEqual({ type: "moveToBackground", key: "k" });
     expect(parseWebviewMessage({ type: "attach", key: "k" })).toStrictEqual({
       type: "attach",
       key: "k",

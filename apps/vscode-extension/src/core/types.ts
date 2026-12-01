@@ -64,10 +64,8 @@ type AgentAdapter = {
   canOpen: (session: AgentSession) => OpenCheck;
   open: (session: AgentSession) => Promise<void>;
   openFolder: (session: AgentSession) => Promise<void>;
-  /** Optional: continue a chat as a background session, and attach to one. */
+  /** Optional: run a chat's plan as a background session, and attach to one. */
   background?: {
-    canMove: (session: AgentSession) => BackgroundCheck;
-    move: (session: AgentSession) => Promise<void>;
     attach: (session: AgentSession) => void;
     /** Ship the chat's plan in a fresh background session. */
     canRunPlan: (session: AgentSession) => BackgroundCheck;

@@ -18,9 +18,7 @@ type SessionRow = {
   live: boolean;
   /** A background session: attach to it instead of opening it. */
   background: boolean;
-  /** Can be continued as a background session. */
-  canBackground: boolean;
-  /** Its plan can be shipped in a fresh background session. */
+  /** Its plan can be run in a fresh background session. */
   canRunPlan: boolean;
   /** Completed because the user marked it (so it can be reopened). */
   manuallyCompleted: boolean;
@@ -55,7 +53,6 @@ type KeyedAction =
   | "unpin"
   | "snooze"
   | "unsnooze"
-  | "moveToBackground"
   | "attach"
   | "runPlan";
 
@@ -81,7 +78,6 @@ const KEYED_ACTIONS = new Set<string>([
   "unpin",
   "snooze",
   "unsnooze",
-  "moveToBackground",
   "attach",
   "runPlan",
 ]);

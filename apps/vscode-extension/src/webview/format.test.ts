@@ -19,7 +19,6 @@ const row = (fields: Partial<SessionRow>): SessionRow => ({
   status: "idle",
   live: true,
   background: false,
-  canBackground: false,
   canRunPlan: false,
   manuallyCompleted: false,
   open: "chat",

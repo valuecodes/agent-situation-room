@@ -130,79 +130,18 @@ const runAgentsCli = (claudePath: string): Promise<CliResult> =>
     );
   });
 
-type BackgroundResult =
-  | { ok: true; copyId?: string }
-  | { ok: false; error: string };
-
 // Starting the background service can take a few seconds the first time.
 const BACKGROUND_TIMEOUT_MS = 30_000;
-const BACKGROUND_COMMAND = "`claude --resume --bg`";
-// Printed when the session is still open in another Claude Code process.
-const COPY_PATTERN = /started a copy as ([0-9a-f]{8})\b/i;
 // `--bg` refuses to run in a folder the user has not trusted yet.
 const UNTRUSTED_PATTERN = /workspace not trusted/i;
 const UNTRUSTED_ERROR =
   "Claude Code does not trust this folder yet: run `claude` there once and accept the trust prompt.";
-
-/** A prompt starting with `-` would be read as a CLI option. */
-const isSafePrompt = (prompt: string) => !prompt.trimStart().startsWith("-");
-
-/** `claude --resume <id> --bg [prompt]`: continues it under the same ID. */
-const backgroundArgs = (sessionId: string, prompt?: string): string[] => {
-  const text = prompt?.trim() ?? "";
-  return text.length > 0 && isSafePrompt(text)
-    ? ["--resume", sessionId, "--bg", text]
-    : ["--resume", sessionId, "--bg"];
-};
 
 /** `claude attach` takes the short id: the session ID's first 8 characters. */
 const attachArgs = (sessionId: string): string[] => [
   "attach",
   sessionId.slice(0, 8),
 ];
-
-/** Reads `--bg` output only for the documented "started a copy" note. */
-const parseBackgroundOutput = (stdout: string): BackgroundResult => {
-  const copyId = COPY_PATTERN.exec(stdout)?.[1];
-  return copyId === undefined
-    ? { ok: true }
-    : { ok: true, copyId: copyId.toLowerCase() };
-};
-
-/** Runs `claude --resume <id> --bg` in the session's folder, without a shell. */
-const runBackground = (
-  claudePath: string,
-  sessionId: string,
-  cwd: string,
-  prompt?: string
-): Promise<BackgroundResult> =>
-  new Promise((resolve) => {
-    execFile(
-      claudePath,
-      backgroundArgs(sessionId, prompt),
-      {
-        cwd,
-        timeout: BACKGROUND_TIMEOUT_MS,
-        maxBuffer: MAX_BUFFER_BYTES,
-        windowsHide: true,
-        encoding: "utf8",
-      },
-      (error, stdout, stderr) => {
-        // Checked on both streams and any exit code: the CLI does not
-        // document where it prints this.
-        if (UNTRUSTED_PATTERN.test(`${stdout}\n${stderr}`)) {
-          resolve({ ok: false, error: UNTRUSTED_ERROR });
-        } else if (error === null) {
-          resolve(parseBackgroundOutput(stdout));
-        } else {
-          resolve({
-            ok: false,
-            error: describeError(error, BACKGROUND_COMMAND),
-          });
-        }
-      }
-    );
-  });
 
 type PlanRunResult =
   | { ok: true; shortId?: string }
@@ -247,6 +186,8 @@ const runPlanInBackground = (
         encoding: "utf8",
       },
       (error, stdout, stderr) => {
+        // Checked on both streams and any exit code: the CLI does not
+        // document where it prints this.
         if (UNTRUSTED_PATTERN.test(`${stdout}\n${stderr}`)) {
           resolve({ ok: false, error: UNTRUSTED_ERROR, timedOut: false });
         } else if (error === null) {
@@ -265,13 +206,9 @@ const runPlanInBackground = (
 export type { AgentsEntry, CliResult };
 export {
   attachArgs,
-  backgroundArgs,
-  isSafePrompt,
   parseAgentsJson,
   parseBackgrounded,
-  parseBackgroundOutput,
   planRunArgs,
   runAgentsCli,
-  runBackground,
   runPlanInBackground,
 };

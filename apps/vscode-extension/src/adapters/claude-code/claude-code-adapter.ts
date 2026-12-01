@@ -3,10 +3,8 @@ import * as vscode from "vscode";
 
 import {
   attachArgs,
-  isSafePrompt,
   planRunArgs,
   runAgentsCli,
-  runBackground,
   runPlanInBackground,
 } from "~/adapters/claude-code/agents-cli";
 import {
@@ -17,7 +15,6 @@ import {
   checkPlanFile,
   hasShipFeature,
 } from "~/adapters/claude-code/plan-file";
-import { isLiveEntry } from "~/adapters/claude-code/status";
 import {
   createTranscriptReader,
   resolveConfigDir,
@@ -96,40 +93,6 @@ const openFolder = async (session: AgentSession) => {
   await vscode.commands.executeCommand("vscode.openFolder", target, {
     forceNewWindow: true,
   });
-};
-
-/**
- * Only a chat with no running process moves under the same ID: for a running
- * one, `claude --resume --bg` starts a copy instead.
- */
-const canMoveToBackground = (session: AgentSession): BackgroundCheck => {
-  if (session.background === true) {
-    return { ok: false, reason: "Already a background session." };
-  }
-  if (session.live) {
-    return { ok: false, reason: "Close the chat first: it is still running." };
-  }
-  if (session.projectPath === undefined) {
-    return { ok: false, reason: "The project folder is unknown." };
-  }
-  return { ok: true };
-};
-
-const showResult = (
-  result: Awaited<ReturnType<typeof runBackground>>,
-  title: string
-) => {
-  if (!result.ok) {
-    void vscode.window.showErrorMessage(result.error);
-  } else if (result.copyId === undefined) {
-    void vscode.window.showInformationMessage(
-      `"${title}" now runs in the background. Use Attach to open it.`
-    );
-  } else {
-    void vscode.window.showWarningMessage(
-      `The chat is still open in another Claude Code process, so Claude Code started a copy (${result.copyId}). The original is unchanged. Stop the copy with \`claude stop ${result.copyId}\` if you do not need it.`
-    );
-  }
 };
 
 /** `claude attach` in a terminal; also reopens a stopped background session. */
@@ -238,9 +201,8 @@ const runPlan = async (session: AgentSession, deps: BackgroundDeps) => {
   );
 };
 
-/** One action at a time per session, so a double click runs it once. */
+/** One run at a time per session, so a double click starts it once. */
 const createBackgroundActions = (deps: BackgroundDeps) => {
-  const moving = new Set<string>();
   const shipping = new Set<string>();
 
   const runPlanOnce = async (session: AgentSession) => {
@@ -255,52 +217,7 @@ const createBackgroundActions = (deps: BackgroundDeps) => {
     }
   };
 
-  const move = async (session: AgentSession) => {
-    const { projectPath } = session;
-    if (projectPath === undefined || moving.has(session.key)) {
-      return;
-    }
-    moving.add(session.key);
-    try {
-      const prompt = await vscode.window.showInputBox({
-        title: `Continue "${session.title}" in the background`,
-        prompt:
-          "Optional: what Claude should do next. Leave empty to keep it idle until you attach.",
-        ignoreFocusOut: true,
-        validateInput: (value) =>
-          isSafePrompt(value) ? undefined : "The prompt cannot start with -.",
-      });
-      if (prompt === undefined) {
-        return;
-      }
-      const claudePath = readClaudePath();
-      // Checked again right before moving: the list may be a poll old.
-      const cli = await runAgentsCli(claudePath);
-      if (!cli.ok) {
-        void vscode.window.showErrorMessage(cli.error);
-        return;
-      }
-      const running = cli.entries.some(
-        (entry) => entry.sessionId === session.sessionId && isLiveEntry(entry)
-      );
-      if (running) {
-        void vscode.window.showWarningMessage(
-          "This chat is still running. Close it first, then try again."
-        );
-        return;
-      }
-      showResult(
-        await runBackground(claudePath, session.sessionId, projectPath, prompt),
-        session.title
-      );
-    } finally {
-      moving.delete(session.key);
-    }
-  };
-
   return {
-    canMove: canMoveToBackground,
-    move,
     attach,
     canRunPlan: (session: AgentSession) => canRunPlan(session, deps),
     runPlan: runPlanOnce,
