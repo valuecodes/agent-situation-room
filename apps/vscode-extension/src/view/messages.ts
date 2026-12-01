@@ -1,3 +1,4 @@
+import type { Place } from "~/core/order";
 import type { Bucket, Recap, Section } from "~/core/sections";
 import type { SessionStatus } from "~/core/types";
 
@@ -49,8 +50,16 @@ type KeyedAction =
   | "snooze"
   | "unsnooze";
 
+type ReorderMessage = {
+  type: "reorder";
+  key: string;
+  target: string;
+  place: Place;
+};
+
 type WebviewMessage =
   | { type: KeyedAction; key: string }
+  | ReorderMessage
   | { type: "refresh" }
   | { type: "ready" };
 
@@ -69,22 +78,34 @@ const MAX_KEY_LENGTH = 200;
 const isKeyedAction = (value: string): value is KeyedAction =>
   KEYED_ACTIONS.has(value);
 
+const isKey = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= MAX_KEY_LENGTH;
+
 /** Validates an inbound webview message; anything unexpected is dropped. */
 const parseWebviewMessage = (value: unknown): WebviewMessage | undefined => {
   if (typeof value !== "object" || value === null) {
     return undefined;
   }
-  const { type, key } = value as { type?: unknown; key?: unknown };
+  const { type, key, target, place } = value as {
+    type?: unknown;
+    key?: unknown;
+    target?: unknown;
+    place?: unknown;
+  };
   if (type === "refresh" || type === "ready") {
     return { type };
   }
   if (
-    typeof type === "string" &&
-    isKeyedAction(type) &&
-    typeof key === "string" &&
-    key.length > 0 &&
-    key.length <= MAX_KEY_LENGTH
+    type === "reorder" &&
+    isKey(key) &&
+    isKey(target) &&
+    (place === "before" || place === "after")
   ) {
+    return { type, key, target, place };
+  }
+  if (typeof type === "string" && isKeyedAction(type) && isKey(key)) {
     return { type, key };
   }
   return undefined;
@@ -94,6 +115,7 @@ export type {
   DashboardState,
   HostMessage,
   KeyedAction,
+  ReorderMessage,
   SessionRow,
   WebviewMessage,
 };

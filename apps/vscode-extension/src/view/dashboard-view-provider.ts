@@ -141,6 +141,15 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
       options.refresh();
       return;
     }
+    if (message.type === "reorder") {
+      // Both keys must be ones the host itself listed.
+      const moved = store.find(message.key);
+      const target = store.find(message.target);
+      if (moved !== undefined && target !== undefined) {
+        await store.reorder(moved.key, target.key, message.place);
+      }
+      return;
+    }
     // Only keys the host itself listed are acted on.
     const session = store.find(message.key);
     const adapter = session === undefined ? undefined : adapterFor(session);

@@ -9,6 +9,7 @@ import {
   projectName,
   projectOptions,
   readViewState,
+  rowMeta,
 } from "~/webview/format";
 
 const row = (fields: Partial<SessionRow>): SessionRow => ({
@@ -46,6 +47,54 @@ describe("format helpers", () => {
     expect(formatUntil(tomorrow.getTime(), now)).toBe(
       `until ${tomorrow.toLocaleDateString([], { weekday: "short" })} ${time(tomorrow)}`
     );
+  });
+
+  it("builds the meta line without repeating the status", () => {
+    const now = 10 * 86_400_000;
+    const at = now - 5 * 60_000;
+    expect(rowMeta(row({ lastActivity: at }), now, false)).toStrictEqual([
+      "Ready for review",
+      "5m ago",
+    ]);
+    // An unknown status shows its detail in place of "Unknown".
+    expect(
+      rowMeta(
+        row({ status: "unknown", statusDetail: "Not running" }),
+        now,
+        false
+      )
+    ).toStrictEqual(["Not running", "no activity recorded"]);
+    expect(rowMeta(row({ status: "unknown" }), now, false)).toStrictEqual([
+      "Unknown",
+      "no activity recorded",
+    ]);
+    // Other details, the project and why nothing opens come after.
+    expect(
+      rowMeta(
+        row({
+          statusDetail: "From transcript history",
+          projectPath: "/w/app",
+          open: "none",
+          openReason: "No message sent yet.",
+        }),
+        now,
+        true
+      )
+    ).toStrictEqual([
+      "Ready for review",
+      "no activity recorded",
+      "app",
+      "From transcript history",
+      "No message sent yet.",
+    ]);
+    const until = new Date(now + 3_600_000);
+    expect(
+      rowMeta(row({ snoozedUntil: until.getTime() }), now, false)
+    ).toStrictEqual([
+      "Ready for review",
+      "no activity recorded",
+      `Snoozed ${formatUntil(until.getTime(), now)}`,
+    ]);
   });
 
   it("names projects by their last path segment", () => {
@@ -92,12 +141,12 @@ describe("format helpers", () => {
     ]);
   });
 
-  it("groups rows into sections in order, skipping empty ones", () => {
+  it("groups rows into sections in order, keeping the row order", () => {
     const groups = groupRows([
       row({ key: "done", section: "done" }),
-      row({ key: "active-new", section: "active" }),
+      row({ key: "active-1", section: "active", bucket: "running" }),
       row({ key: "pin-late", section: "pinned", pinnedAt: 20 }),
-      row({ key: "active-old", section: "active" }),
+      row({ key: "active-2", section: "active", bucket: "attention" }),
       row({ key: "pin-early", section: "pinned", pinnedAt: 10 }),
       row({ key: "snooze-late", section: "snoozed", snoozedUntil: 900 }),
       row({ key: "snooze-soon", section: "snoozed", snoozedUntil: 100 }),
@@ -105,11 +154,17 @@ describe("format helpers", () => {
     expect(
       groups.map((g) => [g.section, g.rows.map((r) => r.key)])
     ).toStrictEqual([
-      ["pinned", ["pin-early", "pin-late"]],
-      ["active", ["active-new", "active-old"]],
-      ["snoozed", ["snooze-soon", "snooze-late"]],
+      ["pinned", ["pin-late", "pin-early"]],
+      ["active", ["active-1", "active-2"]],
+      ["snoozed", ["snooze-late", "snooze-soon"]],
       ["done", ["done"]],
     ]);
+  });
+
+  it("drops a collapsed section saved by older versions", () => {
+    expect(
+      readViewState({ collapsed: ["working", "done"] }).collapsed
+    ).toStrictEqual(["done"]);
   });
 
   it("restores saved view state and rejects invalid values", () => {

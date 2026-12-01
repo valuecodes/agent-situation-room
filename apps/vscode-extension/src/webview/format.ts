@@ -11,7 +11,7 @@ const NO_PROJECT = "none";
 const STATUS_LABELS: Record<SessionStatus, string> = {
   permission: "Permission required",
   question: "Question asked",
-  idle: "Idle / ready for review",
+  idle: "Ready for review",
   "in-progress": "In progress",
   unknown: "Unknown",
   completed: "Done",
@@ -36,17 +36,11 @@ type SectionInfo = {
 /** Sections, top to bottom. */
 const SECTIONS: SectionInfo[] = [
   { section: "pinned", label: "Pinned", hint: "Kept on top" },
+  // Holds both groups, so its header stays neutral like Pinned.
   {
     section: "active",
     label: "Active",
-    hint: "Waiting for you: approval, an answer or a review",
-    bucket: "attention",
-  },
-  {
-    section: "working",
-    label: "Working",
-    hint: "Agents working right now",
-    bucket: "running",
+    hint: "Your conversations: waiting for you or working",
   },
   {
     section: "snoozed",
@@ -95,6 +89,40 @@ const projectName = (path: string | undefined): string =>
     ? "Unknown project"
     : (path.split(/[\\/]/).findLast((part) => part.length > 0) ?? path);
 
+/**
+ * The row's second line, part by part; the first part is the status. An
+ * unknown status shows its detail instead (e.g. "Not running"), so the two
+ * never say the same thing twice. The project shows only when rows from
+ * several projects are listed.
+ */
+const rowMeta = (
+  row: SessionRow,
+  now: number,
+  showProject: boolean
+): string[] => {
+  const detailIsStatus =
+    row.status === "unknown" && row.statusDetail !== undefined;
+  const parts = [
+    detailIsStatus
+      ? (row.statusDetail ?? STATUS_LABELS.unknown)
+      : STATUS_LABELS[row.status],
+    formatRelative(row.lastActivity, now),
+  ];
+  if (showProject) {
+    parts.push(projectName(row.projectPath));
+  }
+  if (row.snoozedUntil !== undefined) {
+    parts.push(`Snoozed ${formatUntil(row.snoozedUntil, now)}`);
+  }
+  if (row.statusDetail !== undefined && !detailIsStatus) {
+    parts.push(row.statusDetail);
+  }
+  if (row.open === "none" && row.openReason !== undefined) {
+    parts.push(row.openReason);
+  }
+  return parts;
+};
+
 /** Distinct projects as `[value, label]`, sorted by label. */
 const projectOptions = (rows: SessionRow[]): [string, string][] => {
   const byValue = new Map<string, string>();
@@ -137,21 +165,15 @@ const filterRows = (
   );
 
 /**
- * Rows per section, in section order, skipping empty ones. Rows arrive
- * newest activity first, so a session that just finished or asked for you
- * lands at the top of Active. Pinned keep their pin order; snoozed wake
- * soonest first.
+ * Rows per section, in section order, skipping empty ones. Rows arrive in
+ * the user's order (new ones on top, then where they were dragged), so a
+ * status change never moves a row.
  */
 const groupRows = (
   rows: SessionRow[]
 ): (SectionInfo & { rows: SessionRow[] })[] =>
   SECTIONS.map((info) => {
     const inSection = rows.filter((row) => row.section === info.section);
-    if (info.section === "pinned") {
-      inSection.sort((a, b) => (a.pinnedAt ?? 0) - (b.pinnedAt ?? 0));
-    } else if (info.section === "snoozed") {
-      inSection.sort((a, b) => (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0));
-    }
     return { ...info, rows: inSection };
   }).filter((group) => group.rows.length > 0);
 
@@ -204,5 +226,6 @@ export {
   projectName,
   projectOptions,
   readViewState,
+  rowMeta,
   STATUS_LABELS,
 };

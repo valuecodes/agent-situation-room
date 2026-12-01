@@ -5,6 +5,8 @@ import {
   setMark,
 } from "~/core/completion-flags";
 import type { Marks } from "~/core/completion-flags";
+import { moveKey, parseOrder, sortByOrder, updateOrder } from "~/core/order";
+import type { Place } from "~/core/order";
 import {
   parseFlags,
   parseRemembered,
@@ -22,7 +24,10 @@ type StateStorage = {
 };
 
 type StoreSnapshot = {
-  /** Most recent activity first; the view groups them into sections. */
+  /**
+   * In the user's order: new sessions on top, then where they were placed.
+   * The view groups them into sections.
+   */
   sessions: AgentSession[];
   /** Keys whose `completed` status comes from a manual flag. */
   manual: ReadonlySet<string>;
@@ -46,9 +51,10 @@ const FLAGS_KEY = "agentSituationRoom.completionFlags";
 const PINS_KEY = "agentSituationRoom.pins";
 const SNOOZES_KEY = "agentSituationRoom.snoozes";
 const REMEMBERED_KEY = "agentSituationRoom.rememberedSessions";
+const ORDER_KEY = "agentSituationRoom.order";
 const DAY_MS = 86_400_000;
 
-const sortSessions = (sessions: AgentSession[]): AgentSession[] =>
+const byActivity = (sessions: AgentSession[]): AgentSession[] =>
   sessions.toSorted(
     (a, b) =>
       (b.lastActivity ?? 0) - (a.lastActivity ?? 0) ||
@@ -74,6 +80,8 @@ const createSessionStore = (options: StoreOptions) => {
     updatedAt: 0,
   };
   let running: Promise<void> | undefined;
+  // Publishes run one at a time, so an older one never lands last.
+  let publishing: Promise<void> = Promise.resolve();
 
   const readMarks = (key: string): Marks => parseFlags(storage.get(key));
   const readSnoozes = (): Snoozes => parseSnoozes(storage.get(SNOOZES_KEY));
@@ -84,8 +92,9 @@ const createSessionStore = (options: StoreOptions) => {
     }
   };
 
-  // Applies flags, pins and snoozes to the last adapter result and publishes.
-  const publish = async () => {
+  // Applies flags, pins, snoozes and the order to the last adapter result and
+  // publishes.
+  const publishNow = async () => {
     const now = clock();
     const cutoff = now - options.historyDays() * DAY_MS;
     const listed = new Set(raw.map((session) => session.key));
@@ -95,8 +104,17 @@ const createSessionStore = (options: StoreOptions) => {
     await writeIfChanged(FLAGS_KEY, pruneMarks(applied.flags, listed, cutoff));
     await writeIfChanged(PINS_KEY, pins);
     await writeIfChanged(SNOOZES_KEY, snoozes);
+    // Reorders are queued with publishes (see `serialized`), so this read
+    // sees every move made before it.
+    const order = updateOrder(
+      parseOrder(storage.get(ORDER_KEY)),
+      byActivity(applied.sessions).map((session) => session.key),
+      now,
+      cutoff
+    );
+    await writeIfChanged(ORDER_KEY, order);
     snapshot = {
-      sessions: sortSessions(applied.sessions),
+      sessions: sortByOrder(applied.sessions, order),
       manual: applied.manual,
       pins: new Map(Object.entries(pins)),
       snoozes: new Map(
@@ -109,6 +127,15 @@ const createSessionStore = (options: StoreOptions) => {
       listener();
     }
   };
+
+  /** Runs `task` after every queued publish and order change. */
+  const serialized = (task: () => Promise<void>): Promise<void> => {
+    const run = publishing.then(task);
+    publishing = run.catch(() => undefined);
+    return run;
+  };
+
+  const publish = (): Promise<void> => serialized(publishNow);
 
   const collect = async () => {
     const now = clock();
@@ -191,6 +218,18 @@ const createSessionStore = (options: StoreOptions) => {
     await publish();
   };
 
+  /**
+   * Moves `key` just before or after `target` in the user's order. Queued
+   * with the publishes, so a poll's order write can never land after it.
+   */
+  const reorder = async (key: string, target: string, place: Place) => {
+    await serialized(async () => {
+      const order = parseOrder(storage.get(ORDER_KEY));
+      await storage.update(ORDER_KEY, moveKey(order, key, target, place));
+    });
+    await publish();
+  };
+
   const onChange = (listener: () => void) => {
     listeners.add(listener);
     return { dispose: () => listeners.delete(listener) };
@@ -204,6 +243,7 @@ const createSessionStore = (options: StoreOptions) => {
     unpin,
     snooze,
     unsnooze,
+    reorder,
     onChange,
     snapshot: () => snapshot,
     find: (key: string) =>

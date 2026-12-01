@@ -8,14 +8,18 @@ import type { AgentSession } from "~/core/types";
  */
 type Bucket = "attention" | "running" | "snoozed" | "completed";
 
-/** Where a conversation is listed. Pinned ones stay on top whatever their state. */
-type Section = "pinned" | "active" | "working" | "snoozed" | "done";
+/**
+ * Where a conversation is listed. Pinned ones stay on top whatever their
+ * state. Active holds both waiting and running ones, so a status change does
+ * not move the row.
+ */
+type Section = "pinned" | "active" | "snoozed" | "done";
 
 type Recap = Record<Bucket, number>;
 
 const SECTION_OF_BUCKET: Record<Bucket, Section> = {
   attention: "active",
-  running: "working",
+  running: "active",
   snoozed: "snoozed",
   completed: "done",
 };

@@ -1,8 +1,10 @@
+import type { Place } from "~/core/order";
 import { recapOf } from "~/core/sections";
 import type { Section } from "~/core/sections";
 import { isKeyedAction } from "~/view/messages";
 import type {
   DashboardState,
+  ReorderMessage,
   SessionRow,
   WebviewMessage,
 } from "~/view/messages";
@@ -40,6 +42,8 @@ const saved = readViewState(api.getState());
 let { filters } = saved;
 const collapsed = new Set<Section>(saved.collapsed);
 let state: DashboardState | undefined;
+/** The row that gets focus back after the next render (Alt+Up/Down). */
+let focusKey: string | undefined;
 
 const save = () => {
   api.setState({
@@ -138,7 +142,15 @@ const renderSections = (rows: SessionRow[], now: number) => {
         el("span", "section-count", String(group.rows.length))
       );
       const list = el("ul", "sessions");
-      list.append(...group.rows.map((row) => renderRow(row, now)));
+      // With a tile filter on, hidden rows would make a move ambiguous.
+      const options = {
+        reorderable: filters.bucket === ALL,
+        // "Current" falls back to all projects without a folder open.
+        showProject:
+          filters.project === ALL ||
+          (filters.project === CURRENT && state?.currentProject === undefined),
+      };
+      list.append(...group.rows.map((row) => renderRow(row, now, options)));
       details.append(summary, list);
       return details;
     })
@@ -162,6 +174,53 @@ const render = () => {
     filterRows(state.rows, filters, state.currentProject),
     Date.now()
   );
+  // Keep the keyboard on the row just moved with Alt+Up/Down, unless focus
+  // went somewhere else meanwhile (the rebuild leaves it on the body).
+  if (focusKey !== undefined) {
+    const item = [...sections.querySelectorAll<HTMLElement>("li.session")].find(
+      (node) => node.dataset.key === focusKey
+    );
+    focusKey = undefined;
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      // The title when it is a button, else the row's first action.
+      item?.querySelector<HTMLElement>("button")?.focus();
+    }
+  }
+};
+
+// Section rebuilds wait while the pointer is down on the list or a row is
+// being dragged: replacing the rows then would swallow the click or cancel
+// the drag. They run once the interaction ends.
+let pointerDown = false;
+let dragging: { key: string; item: HTMLElement } | undefined;
+let drop: { target: string; place: Place } | undefined;
+let pending = false;
+
+const isBusy = () => pointerDown || dragging !== undefined;
+
+const requestRender = () => {
+  if (isBusy()) {
+    pending = true;
+    return;
+  }
+  render();
+};
+
+// Deferred a tick, so a click (after pointerup) or a dragstart (around
+// pointercancel) still sees the rows it started on.
+const release = () => {
+  setTimeout(() => {
+    if (pending && !isBusy()) {
+      pending = false;
+      render();
+    }
+  }, 0);
+};
+
+const reorder = (key: string, target: string, place: Place) => {
+  const message: ReorderMessage = { type: "reorder", key, target, place };
+  api.postMessage(message);
 };
 
 const setFilters = (next: Filters) => {
@@ -209,17 +268,154 @@ sections.addEventListener(
   true
 );
 
+// A click on a row outside its buttons runs the row's main action (its title
+// button), unless it ended a text selection.
+const actionTarget = (node: EventTarget | null): HTMLElement | null => {
+  if (!(node instanceof Element)) {
+    return null;
+  }
+  const button = node.closest<HTMLElement>("button");
+  if (button !== null) {
+    return button.dataset.action === undefined ? null : button;
+  }
+  if (globalThis.getSelection()?.isCollapsed === false) {
+    return null;
+  }
+  return rowOf(node)?.querySelector<HTMLElement>(".title[data-action]") ?? null;
+};
+
 sections.addEventListener("click", (event) => {
-  const target =
-    event.target instanceof Element
-      ? event.target.closest<HTMLButtonElement>("button[data-action]")
-      : null;
+  const target = actionTarget(event.target);
   const action = target?.dataset.action;
   const key = target?.dataset.key;
   if (action === undefined || key === undefined || !isKeyedAction(action)) {
     return;
   }
   api.postMessage({ type: action, key });
+});
+
+sections.addEventListener("pointerdown", () => {
+  pointerDown = true;
+});
+
+const pointerReleased = () => {
+  if (pointerDown) {
+    pointerDown = false;
+    release();
+  }
+};
+globalThis.addEventListener("pointerup", pointerReleased);
+globalThis.addEventListener("pointercancel", pointerReleased);
+// A release outside the view never reaches it.
+globalThis.addEventListener("blur", pointerReleased);
+
+const rowOf = (target: EventTarget | null): HTMLElement | null =>
+  target instanceof Element ? target.closest<HTMLElement>("li.session") : null;
+
+const clearDropMarks = () => {
+  for (const node of sections.querySelectorAll(".drop-before, .drop-after")) {
+    node.classList.remove("drop-before", "drop-after");
+  }
+};
+
+// The whole row drags (the browser starts a drag only once the pointer has
+// moved, so a plain click still opens it), and drops only within its own
+// section.
+sections.addEventListener("dragstart", (event) => {
+  const item = rowOf(event.target);
+  const key = item?.dataset.key;
+  if (
+    item === null ||
+    !item.draggable ||
+    key === undefined ||
+    event.dataTransfer === null
+  ) {
+    return;
+  }
+  dragging = { key, item };
+  drop = undefined;
+  event.dataTransfer.effectAllowed = "move";
+  // A private type, so dropping into an editor inserts nothing.
+  event.dataTransfer.setData("application/x-agent-situation-room-row", key);
+  // Hold the row where it was grabbed, not by its corner.
+  const box = item.getBoundingClientRect();
+  event.dataTransfer.setDragImage(
+    item,
+    event.clientX - box.left,
+    event.clientY - box.top
+  );
+  item.classList.add("dragging");
+});
+
+sections.addEventListener("dragover", (event) => {
+  if (dragging === undefined) {
+    return;
+  }
+  clearDropMarks();
+  // Anywhere but a row of the same section is no target: forget the last one.
+  drop = undefined;
+  const item = rowOf(event.target);
+  const key = item?.dataset.key;
+  if (
+    item === null ||
+    key === undefined ||
+    item.parentElement !== dragging.item.parentElement
+  ) {
+    return;
+  }
+  event.preventDefault();
+  if (event.dataTransfer !== null) {
+    event.dataTransfer.dropEffect = "move";
+  }
+  if (key === dragging.key) {
+    return;
+  }
+  const box = item.getBoundingClientRect();
+  const place: Place =
+    event.clientY < box.top + box.height / 2 ? "before" : "after";
+  item.classList.add(`drop-${place}`);
+  drop = { target: key, place };
+});
+
+sections.addEventListener("drop", (event) => {
+  if (dragging === undefined) {
+    return;
+  }
+  event.preventDefault();
+  // Only onto the row the last dragover marked.
+  if (drop !== undefined && rowOf(event.target)?.dataset.key === drop.target) {
+    reorder(dragging.key, drop.target, drop.place);
+  }
+});
+
+sections.addEventListener("dragend", () => {
+  clearDropMarks();
+  dragging?.item.classList.remove("dragging");
+  dragging = undefined;
+  drop = undefined;
+  release();
+});
+
+// Alt+Up/Down on anything focused in a row (its title or an action) moves
+// the row past its neighbour in the section.
+sections.addEventListener("keydown", (event) => {
+  if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) {
+    return;
+  }
+  const item = rowOf(event.target);
+  const key = item?.dataset.key;
+  if (item === null || !item.draggable || key === undefined) {
+    return;
+  }
+  event.preventDefault();
+  const up = event.key === "ArrowUp";
+  const sibling = up ? item.previousElementSibling : item.nextElementSibling;
+  const target =
+    sibling instanceof HTMLElement ? sibling.dataset.key : undefined;
+  if (target !== undefined) {
+    focusKey = key;
+    reorder(key, target, up ? "before" : "after");
+  }
 });
 
 // Redraw only when something visible changed, so keyboard focus and hover
@@ -236,11 +432,11 @@ globalThis.addEventListener("message", (event: MessageEvent<unknown>) => {
   const content = JSON.stringify([next.rows, next.currentProject, next.errors]);
   if (content !== lastContent) {
     lastContent = content;
-    render();
+    requestRender();
   }
 });
 
 // Keeps the relative times fresh between updates.
-setInterval(render, 30_000);
+setInterval(requestRender, 30_000);
 render();
 api.postMessage({ type: "ready" });

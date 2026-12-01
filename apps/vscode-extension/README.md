@@ -2,8 +2,7 @@
 
 A local VS Code dashboard for your coding agent conversations. It lists every
 Claude Code conversation it can find, with its project, last activity and
-status, and an **Open Chat** button that jumps back to the native Claude Code
-chat tab.
+status. Click a conversation to jump back to its native Claude Code chat tab.
 
 It is a situation room, not a replacement: questions, permission prompts and
 all coding work stay in the original Claude Code chat. Claude Code is the
@@ -21,21 +20,24 @@ activity bar badge counts conversations needing attention in every project.
 
 Conversations are grouped into sections, top to bottom:
 
-| Section     | What is in it                                                                                                                                                                                  |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Pinned**  | Conversations you pinned, whatever their state.                                                                                                                                                |
-| **Active**  | Your inbox: waiting for approval, waiting for an answer, finished and ready for review, or stopped running without being marked done (including recent conversations from transcript history). |
-| **Working** | Agents working right now.                                                                                                                                                                      |
-| **Snoozed** | Conversations you postponed. They come back when the snooze ends, or as soon as they ask for you.                                                                                              |
-| **Done**    | Only what you marked **Done**. Collapsed by default.                                                                                                                                           |
+| Section     | What is in it                                                                                                                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Pinned**  | Conversations you pinned, whatever their state.                                                                                                                                                                                                  |
+| **Active**  | Everything still open: agents working right now, and anything waiting for approval, waiting for an answer, finished and ready for review, or stopped running without being marked done (including recent conversations from transcript history). |
+| **Snoozed** | Conversations you postponed. They come back when the snooze ends, or as soon as they ask for you.                                                                                                                                                |
+| **Done**    | Only what you marked **Done**. Collapsed by default.                                                                                                                                                                                             |
 
-Within a section, the most recent activity comes first, so when an agent
-finishes or asks for something it moves from **Working** to the top of
-**Active**. The activity bar badge counts **Active** (kept current while the
-view is hidden only with `pollWhenHidden`).
+The order is stable, so a row never moves under your cursor when its status
+changes. A new conversation appears at the top; after that it stays where it
+is until you move it. Drag a row anywhere to reorder it within its section (a plain click still
+opens it), or focus it with the keyboard and press **Alt+↑** / **Alt+↓**. The order is kept
+across reloads. Reordering is off while a tile filter is on. The activity bar
+badge counts conversations needing attention (kept current while the view is
+hidden only with `pollWhenHidden`).
 
-Tiles and section headers show the group: orange for Active, green for
-Working, purple for Snoozed and gray for Done. Each row shows its own status,
+Tiles show the group: orange for Needs attention, green for Running, purple
+for Snoozed and gray for Done, and the Snoozed and Done section headers match
+their tiles. Each row shows its own status,
 by urgency: red for permission, orange for a question, blue for ready for
 review, green for working, gray for done or unknown. The dot's shape does not
 rely on color: filled when Claude is blocked on you or working, a hollow ring
@@ -43,23 +45,31 @@ when nothing needs you right now.
 
 Each conversation has a status:
 
-| Status                  | Meaning                                                                                                  |
-| ----------------------- | -------------------------------------------------------------------------------------------------------- |
-| Permission required     | The session is waiting on a permission prompt.                                                           |
-| Question asked          | The session is waiting for your input, or a background session is blocked on you.                        |
-| Idle / ready for review | The session's turn has finished, or a background task finished.                                          |
-| In progress             | Claude is working.                                                                                       |
-| Done                    | You marked it done. Nothing is marked done automatically.                                                |
-| Unknown                 | No reliable status: the process is not running, live status is unavailable, or a reason is unrecognised. |
+| Status              | Meaning                                                                                                  |
+| ------------------- | -------------------------------------------------------------------------------------------------------- |
+| Permission required | The session is waiting on a permission prompt.                                                           |
+| Question asked      | The session is waiting for your input, or a background session is blocked on you.                        |
+| Ready for review    | The session's turn has finished, or a background task finished.                                          |
+| In progress         | Claude is working.                                                                                       |
+| Done                | You marked it done. Nothing is marked done automatically.                                                |
+| Unknown             | No reliable status: the process is not running, live status is unavailable, or a reason is unrecognised. |
 
-Actions on each conversation:
+Each conversation takes two lines: its status dot and title, then its status,
+last activity and details. The project shows only when **All projects** is
+selected, and a conversation whose status is unknown shows why instead (for
+example "Not running").
+
+Click a conversation to open it: **Open Chat**, or **Open Project** for a
+session from another folder. The other actions are icons that appear when you
+hover over or focus a conversation:
 
 - **Done** moves it to the Done section; **Reopen** brings it back. A done
   conversation reopens by itself when it is running and shows new activity
   after you marked it.
 - **Snooze** hides it until a time you pick (1 hour, 4 hours, tomorrow or next
   week at 09:00); **Wake** ends the snooze early.
-- **Pin** keeps it at the top; **Unpin** returns it to its section.
+- **Pin** keeps it in the Pinned section at the top; **Unpin** returns it to
+  its section.
 
 There is no "Scheduled" count: Claude Code's scheduled tasks are not available
 through any documented local interface.
@@ -174,10 +184,10 @@ an Extension Development Host. Manual checks:
 
 1. Open a new Claude Code chat: no row appears. Send a prompt: within a couple
    of seconds a row titled with the prompt shows **In progress**, then
-   **Idle / ready for review**, and the title switches to Claude Code's own.
+   **Ready for review**, and the title switches to Claude Code's own.
 2. Ask for a command that needs approval: **Permission required** and a badge.
 3. Have Claude ask you a question: **Question asked**.
-4. **Open Chat** focuses an open tab and resumes a closed one.
+4. Clicking the row (**Open Chat**) focuses an open tab and resumes a closed one.
 5. **Done**, then send a new prompt: the row reopens.
 6. A session from another folder shows **Open Project**.
 7. Set `claudePath` to a bad path in user settings: a warning appears and rows

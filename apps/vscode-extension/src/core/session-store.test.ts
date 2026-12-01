@@ -50,7 +50,7 @@ const fakeAdapter = (snapshot: () => AdapterSnapshot) => {
 };
 
 describe("createSessionStore", () => {
-  it("sorts attention first, then by last activity", async () => {
+  it("lists new sessions by last activity on the first poll", async () => {
     const { adapter } = fakeAdapter(() => ({
       sessions: [
         session({ key: "k1", status: "in-progress", lastActivity: 10 }),
@@ -72,6 +72,70 @@ describe("createSessionStore", () => {
       "k1",
       "k2",
       "k3",
+    ]);
+  });
+
+  it("keeps the order when activity changes and puts new sessions on top", async () => {
+    let sessions = [
+      session({ key: "k1", status: "in-progress", lastActivity: 10 }),
+      session({ key: "k2", status: "idle", lastActivity: 5 }),
+    ];
+    const { adapter } = fakeAdapter(() => ({ sessions }));
+    const store = createSessionStore({
+      adapters: [adapter],
+      storage: memoryStorage().storage,
+      historyDays: () => 7,
+      now: () => 1000,
+    });
+    await store.refresh();
+    sessions = [
+      session({ key: "k1", status: "idle", lastActivity: 10 }),
+      session({ key: "k2", status: "in-progress", lastActivity: 50 }),
+      session({ key: "k3", status: "in-progress", lastActivity: 1 }),
+    ];
+    await store.refresh();
+    expect(store.snapshot().sessions.map((s) => s.key)).toStrictEqual([
+      "k3",
+      "k1",
+      "k2",
+    ]);
+  });
+
+  it("reorders, and a reorder during a poll is not written over", async () => {
+    const memory = memoryStorage();
+    // Storage writes finish later, so the poll and the reorder interleave.
+    const slow: StateStorage = {
+      get: memory.storage.get,
+      update: async (key, value) => {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        await memory.storage.update(key, value);
+      },
+    };
+    const sessions = [
+      session({ key: "k1", lastActivity: 10 }),
+      session({ key: "k2", lastActivity: 5 }),
+      session({ key: "k3", lastActivity: 1 }),
+    ];
+    const { adapter } = fakeAdapter(() => ({ sessions }));
+    const store = createSessionStore({
+      adapters: [adapter],
+      storage: slow,
+      historyDays: () => 7,
+      now: () => 1000,
+    });
+    await store.refresh();
+    // The next poll writes the order too (a new session), while the move
+    // is in flight.
+    sessions.push(session({ key: "k4", lastActivity: 2 }));
+    const poll = store.refresh();
+    const move = store.reorder("k3", "k1", "before");
+    await Promise.all([poll, move]);
+    await store.refresh();
+    expect(store.snapshot().sessions.map((s) => s.key)).toStrictEqual([
+      "k4",
+      "k3",
+      "k1",
+      "k2",
     ]);
   });
 

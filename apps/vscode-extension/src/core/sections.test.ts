@@ -42,7 +42,7 @@ describe("sections", () => {
 
   it("maps buckets to sections, with pins on top", () => {
     expect(sectionOf("attention", false)).toBe("active");
-    expect(sectionOf("running", false)).toBe("working");
+    expect(sectionOf("running", false)).toBe("active");
     expect(sectionOf("snoozed", false)).toBe("snoozed");
     expect(sectionOf("completed", false)).toBe("done");
     expect(sectionOf("running", true)).toBe("pinned");
