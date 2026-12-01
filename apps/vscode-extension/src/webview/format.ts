@@ -21,7 +21,7 @@ type SectionInfo = {
   section: Section;
   label: string;
   hint: string;
-  /** Its group, for the count badge's color dot; Pinned mixes groups. */
+  /** Its group, for the count badge's color; Pinned mixes groups. */
   bucket?: Bucket;
 };
 

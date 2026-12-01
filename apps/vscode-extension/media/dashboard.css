@@ -29,20 +29,14 @@ select {
   font: inherit;
 }
 
-/* One color per group, for its section header count badge. Done has none.
-   Rows use their status color instead (below). Waiting is blue like the
-   "Ready for review" rows it mostly holds; red and orange stay on the rows
-   that are urgent. */
-.group-attention {
-  --group-color: var(--vscode-charts-blue);
-}
-
-.group-running {
-  --group-color: var(--vscode-charts-green);
-}
-
+/* Count badge colors: Active's badges use their rows' status colors
+   (below), Snoozed is purple, and Done and Pinned stay neutral. */
 .group-snoozed {
-  --group-color: var(--vscode-charts-purple);
+  --badge-color: var(--vscode-charts-purple);
+}
+
+.section-count[class*="status-"] {
+  --badge-color: var(--status-color);
 }
 
 /* Sections */
@@ -103,20 +97,20 @@ select {
   white-space: nowrap;
 }
 
-/* A group's badge is tinted with its color so it reads at a glance; the
+/* A colored badge is tinted with its color so it reads at a glance; the
    number keeps the normal text color. */
-.section-count:is(.group-attention, .group-running, .group-snoozed) {
+.section-count:is(.group-snoozed, [class*="status-"]) {
   color: var(--vscode-foreground);
-  background: color-mix(in srgb, var(--group-color) 25%, transparent);
-  border-color: color-mix(in srgb, var(--group-color) 60%, transparent);
+  background: color-mix(in srgb, var(--badge-color) 25%, transparent);
+  border-color: color-mix(in srgb, var(--badge-color) 60%, transparent);
 }
 
-.section-count:is(.group-attention, .group-running, .group-snoozed)::before {
+.section-count:is(.group-snoozed, [class*="status-"])::before {
   content: "";
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--group-color);
+  background: var(--badge-color);
 }
 
 .error {

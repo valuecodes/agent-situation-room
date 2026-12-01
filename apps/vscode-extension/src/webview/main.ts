@@ -1,6 +1,6 @@
 import type { Place } from "~/core/order";
-import { recapOf } from "~/core/sections";
-import type { Bucket, Section } from "~/core/sections";
+import type { Section } from "~/core/sections";
+import type { SessionStatus } from "~/core/types";
 import { isKeyedAction } from "~/view/messages";
 import type {
   DashboardState,
@@ -59,30 +59,48 @@ const errorBox = el("div", "errors");
 const sections = el("div", "sections");
 app.append(toolbar, errorBox, sections);
 
-/** A section header's count badge; a group gets its color dot. */
-const countBadge = (text: string, bucket?: Bucket) =>
+/** A section header's count badge; a color class gets its tint and dot. */
+const countBadge = (text: string, colorClass?: string) =>
   el(
     "span",
-    bucket === undefined ? "section-count" : `section-count group-${bucket}`,
+    colorClass === undefined ? "section-count" : `section-count ${colorClass}`,
     text
   );
 
 /**
- * Active holds both groups, so it counts each one (waiting first) instead
- * of one total. Like every header, it counts only its own rows: pinned
- * rows show their status themselves, and the view badge counts them.
+ * Active's counts, most urgent first, each in its rows' status color.
+ * Unknown rows are yours to review, like idle ones (see bucketOf).
  */
-const activeCounts = (rows: SessionRow[]) => {
-  const counts = recapOf(rows.map((row) => row.bucket));
-  return [
-    ...(counts.attention > 0
-      ? [countBadge(`${counts.attention} waiting`, "attention")]
-      : []),
-    ...(counts.running > 0
-      ? [countBadge(`${counts.running} running`, "running")]
-      : []),
-  ];
-};
+const ACTIVE_COUNTS: {
+  label: string;
+  colorClass: string;
+  statuses: SessionStatus[];
+}[] = [
+  {
+    label: "permission",
+    colorClass: "status-permission",
+    statuses: ["permission"],
+  },
+  { label: "question", colorClass: "status-question", statuses: ["question"] },
+  { label: "review", colorClass: "status-idle", statuses: ["idle", "unknown"] },
+  {
+    label: "running",
+    colorClass: "status-in-progress",
+    statuses: ["in-progress"],
+  },
+];
+
+/**
+ * Active mixes urgent and calm rows, so it counts each status instead of
+ * one total, hiding the ones at 0. Like every header, it counts only its
+ * own rows: pinned rows show their status themselves, and the view badge
+ * counts them.
+ */
+const activeCounts = (rows: SessionRow[]) =>
+  ACTIVE_COUNTS.flatMap(({ label, colorClass, statuses }) => {
+    const count = rows.filter((row) => statuses.includes(row.status)).length;
+    return count > 0 ? [countBadge(`${count} ${label}`, colorClass)] : [];
+  });
 
 const syncProjectOptions = (
   rows: SessionRow[],
@@ -132,7 +150,12 @@ const renderSections = (rows: SessionRow[], now: number) => {
         el("span", "section-label", group.label),
         ...(group.section === "active"
           ? activeCounts(group.rows)
-          : [countBadge(String(group.rows.length), group.bucket)])
+          : [
+              countBadge(
+                String(group.rows.length),
+                group.bucket === undefined ? undefined : `group-${group.bucket}`
+              ),
+            ])
       );
       const list = el("ul", "sessions");
       const options = {
