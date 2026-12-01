@@ -46,7 +46,7 @@ jobs:
             *) base= ;;
           esac
           if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null \
-            || git diff --name-only "$base" HEAD -- .github | grep -q .; then
+            || ! git diff --quiet "$base" HEAD -- .github; then
             echo "changed=true" >>"$GITHUB_OUTPUT"
           else
             echo "changed=false" >>"$GITHUB_OUTPUT"
