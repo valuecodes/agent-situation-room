@@ -119,7 +119,12 @@ const createSessionStore = (options: StoreOptions) => {
       cutoff
     );
     await writeIfChanged(ORDER_KEY, order);
-    statusSince = trackSince(statusSince, applied.sessions, now);
+    statusSince = trackSince(
+      statusSince,
+      applied.sessions,
+      now,
+      errors.length > 0
+    );
     snapshot = {
       sessions: sortByOrder(applied.sessions, order),
       manual: applied.manual,

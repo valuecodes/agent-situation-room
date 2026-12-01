@@ -74,21 +74,54 @@ describe("trackSince", () => {
     expect(working.get("claude-code:a")?.since).toBe(5000);
   });
 
-  it("keeps the start through an unknown status", () => {
+  it("keeps the start through an unknown status that says nothing", () => {
     const blocked = trackSince(
       new Map(),
       [session({ status: "permission", lastActivity: 1000 })],
       2000
     );
-    const failed = trackSince(blocked, [session({ status: "unknown" })], 3000);
-    const recovered = trackSince(
-      failed,
-      [session({ status: "permission", lastActivity: 1000 })],
-      4000
+    const permission = session({ status: "permission", lastActivity: 1000 });
+    // A live session with an unrecognised reason.
+    const unrecognised = trackSince(
+      blocked,
+      [session({ status: "unknown" })],
+      3000
     );
-    expect(recovered.get("claude-code:a")).toStrictEqual({
-      status: "permission",
-      since: 1000,
+    expect(
+      trackSince(unrecognised, [permission], 4000).get("claude-code:a")
+    ).toStrictEqual({ status: "permission", since: 1000 });
+    // A failed status check.
+    const failed = trackSince(
+      blocked,
+      [session({ status: "unknown", live: false })],
+      3000,
+      true
+    );
+    expect(
+      trackSince(failed, [permission], 4000).get("claude-code:a")
+    ).toStrictEqual({ status: "permission", since: 1000 });
+  });
+
+  it("starts over once a session was seen stopped", () => {
+    const waiting = trackSince(
+      new Map(),
+      [session({ status: "question", lastActivity: 1000 })],
+      2000
+    );
+    const stopped = trackSince(
+      waiting,
+      [session({ status: "unknown", live: false, lastActivity: 1000 })],
+      3000
+    );
+    // Resumed later, waiting on the same question without a new write.
+    const resumed = trackSince(
+      stopped,
+      [session({ status: "question", lastActivity: 1000 })],
+      9000
+    );
+    expect(resumed.get("claude-code:a")).toStrictEqual({
+      status: "question",
+      since: 9000,
     });
   });
 
