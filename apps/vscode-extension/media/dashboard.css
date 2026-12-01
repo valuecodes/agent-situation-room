@@ -29,10 +29,12 @@ select {
   font: inherit;
 }
 
-/* One color per group, for the dot on its section header count. Done has
-   none. Rows use their status color instead (below). */
+/* One color per group, for its section header count badge. Done has none.
+   Rows use their status color instead (below). Waiting is blue like the
+   "Ready for review" rows it mostly holds; red and orange stay on the rows
+   that are urgent. */
 .group-attention {
-  --group-color: var(--vscode-charts-orange);
+  --group-color: var(--vscode-charts-blue);
 }
 
 .group-running {
@@ -78,8 +80,8 @@ select {
   transform: rotate(90deg);
 }
 
-/* Styled like VS Code's own count badges: the theme's badge colors keep the
-   number readable, and a group shows only as a dot. */
+/* Styled like VS Code's own count badges; Done and Pinned keep the theme's
+   neutral badge colors. */
 .section-count {
   display: inline-flex;
   align-items: center;
@@ -99,6 +101,14 @@ select {
   line-height: 1;
   text-transform: none;
   white-space: nowrap;
+}
+
+/* A group's badge is tinted with its color so it reads at a glance; the
+   number keeps the normal text color. */
+.section-count:is(.group-attention, .group-running, .group-snoozed) {
+  color: var(--vscode-foreground);
+  background: color-mix(in srgb, var(--group-color) 25%, transparent);
+  border-color: color-mix(in srgb, var(--group-color) 60%, transparent);
 }
 
 .section-count:is(.group-attention, .group-running, .group-snoozed)::before {
