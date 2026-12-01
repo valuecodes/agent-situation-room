@@ -63,6 +63,66 @@ const formatRelative = (ms: number | undefined, now: number): string => {
   return hours < 24 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
 };
 
+/** How long a status has lasted: "<1m", "14m", "2h 5m", "3d 4h". */
+const formatDuration = (since: number, now: number): string => {
+  const minutes = Math.floor(Math.max(0, now - since) / 60_000);
+  if (minutes < 1) {
+    return "<1m";
+  }
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}m`;
+  }
+  const days = Math.floor(hours / 24);
+  return hours % 24 === 0 ? `${days}d` : `${days}d ${hours % 24}h`;
+};
+
+const clockTime = (ms: number) =>
+  new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/** The time part's tooltip: when the status began, then the last activity. */
+const timeTooltip = (row: SessionRow, now: number): string => {
+  const activity = `Last activity ${formatRelative(row.lastActivity, now)}`;
+  return row.statusSince === undefined
+    ? activity
+    : `${STATUS_LABELS[row.status]} since ${clockTime(row.statusSince)}\n${activity}`;
+};
+
+/** Token counts the way Claude Code shows them: "850", "96k", "1.2M". */
+const formatTokens = (tokens: number): string => {
+  if (tokens < 1000) {
+    return `${Math.round(tokens)}`;
+  }
+  if (tokens < 999_500) {
+    return `${Math.round(tokens / 1000)}k`;
+  }
+  const millions = tokens / 1_000_000;
+  return `${millions < 10 ? millions.toFixed(1).replace(/\.0$/, "") : Math.round(millions)}M`;
+};
+
+type ContextLevel = "ok" | "high" | "full";
+
+/** Share of the window used, 0 to 1, and how close it is to full. */
+const contextUse = (
+  context: NonNullable<SessionRow["context"]>
+): { share: number; level: ContextLevel } => {
+  const share = Math.min(1, Math.max(0, context.tokens / context.window));
+  if (share >= 0.9) {
+    return { share, level: "full" };
+  }
+  return { share, level: share >= 0.7 ? "high" : "ok" };
+};
+
+/** "96,212 tokens of 200k context (48%) · claude-opus-5-5". */
+const contextTooltip = (context: NonNullable<SessionRow["context"]>) => {
+  const percent = Math.round(contextUse(context).share * 100);
+  const used = `${context.tokens.toLocaleString("en-US")} tokens of ${formatTokens(context.window)} context (${percent}%)`;
+  return context.model === undefined ? used : `${used} · ${context.model}`;
+};
+
 /** "until 14:00" today, otherwise "until Mon 09:00". */
 const formatUntil = (until: number, now: number): string => {
   const date = new Date(until);
@@ -82,10 +142,11 @@ const projectName = (path: string | undefined): string =>
     : (path.split(/[\\/]/).findLast((part) => part.length > 0) ?? path);
 
 /**
- * The row's second line, part by part; the first part is the status. An
- * unknown status shows its detail instead (e.g. "Not running"), so the two
- * never say the same thing twice. The project shows only when rows from
- * several projects are listed.
+ * The row's second line, part by part; the first part is the status and the
+ * second its time: how long a running session has held its status, else its
+ * last activity. An unknown status shows its detail instead (e.g. "Not
+ * running"), so the two never say the same thing twice. The project shows
+ * only when rows from several projects are listed.
  */
 const rowMeta = (
   row: SessionRow,
@@ -98,7 +159,9 @@ const rowMeta = (
     detailIsStatus
       ? (row.statusDetail ?? STATUS_LABELS.unknown)
       : STATUS_LABELS[row.status],
-    formatRelative(row.lastActivity, now),
+    row.statusSince === undefined
+      ? formatRelative(row.lastActivity, now)
+      : formatDuration(row.statusSince, now),
   ];
   if (showProject) {
     parts.push(projectName(row.projectPath));
@@ -193,9 +256,13 @@ const readViewState = (
 export type { Filters };
 export {
   ALL,
+  contextTooltip,
+  contextUse,
   CURRENT,
   filterByProject,
+  formatDuration,
   formatRelative,
+  formatTokens,
   formatUntil,
   groupRows,
   projectName,
@@ -203,4 +270,5 @@ export {
   readViewState,
   rowMeta,
   STATUS_LABELS,
+  timeTooltip,
 };

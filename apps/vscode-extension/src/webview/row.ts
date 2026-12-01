@@ -1,6 +1,13 @@
 import type { KeyedAction, SessionRow } from "~/view/messages";
 import { el } from "~/webview/dom";
-import { rowMeta, STATUS_LABELS } from "~/webview/format";
+import {
+  contextTooltip,
+  contextUse,
+  formatTokens,
+  rowMeta,
+  STATUS_LABELS,
+  timeTooltip,
+} from "~/webview/format";
 
 type RowOptions = {
   /** True when rows from several projects are listed. */
@@ -92,6 +99,38 @@ const renderActions = (row: SessionRow) => {
   return actions;
 };
 
+const GAUGE_WIDTH = 24;
+
+/**
+ * Context use as a small bar plus the count, like Claude Code's own
+ * indicator. Drawn in SVG: the webview's CSP allows no inline styles.
+ */
+const renderContext = (context: NonNullable<SessionRow["context"]>) => {
+  const { share, level } = contextUse(context);
+  const part = el("span", `context ctx-${level}`);
+  part.title = contextTooltip(context);
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${GAUGE_WIDTH} 6`);
+  svg.setAttribute("width", `${GAUGE_WIDTH}`);
+  svg.setAttribute("height", "6");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("gauge");
+  const bar = (className: string, width: number) => {
+    const rect = document.createElementNS(SVG_NS, "rect");
+    rect.setAttribute("class", className);
+    rect.setAttribute("width", `${width}`);
+    rect.setAttribute("height", "6");
+    rect.setAttribute("rx", "2");
+    return rect;
+  };
+  svg.append(
+    bar("gauge-track", GAUGE_WIDTH),
+    bar("gauge-fill", Math.max(1, share * GAUGE_WIDTH))
+  );
+  part.append(svg, formatTokens(context.tokens));
+  return part;
+};
+
 /**
  * The title is the row's main action (Open Chat, Open Project, or Attach for
  * a background session), so it is a button; clicking elsewhere on the row
@@ -155,12 +194,26 @@ const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
     line.append(renderActions(row));
   }
   const meta = el("div", "meta");
-  const [status, ...rest] = rowMeta(row, now, options.showProject);
+  const [status, time, ...rest] = rowMeta(row, now, options.showProject);
   const statusPart = el("span", "status", status);
   statusPart.title = row.statusDetail ?? STATUS_LABELS[row.status];
-  meta.append(statusPart, ...rest.map((part) => el("span", undefined, part)));
+  const timePart = el("span", "time", time);
+  timePart.title = timeTooltip(row, now);
+  meta.append(
+    statusPart,
+    timePart,
+    ...rest.map((part) => el("span", undefined, part))
+  );
+  if (row.context !== undefined) {
+    meta.append(renderContext(row.context));
+  }
   const body = el("div", "body");
   body.append(line, meta);
+  if (row.preview !== undefined) {
+    const preview = el("div", "preview", row.preview);
+    preview.title = row.preview;
+    body.append(preview);
+  }
   item.append(body);
   return item;
 };

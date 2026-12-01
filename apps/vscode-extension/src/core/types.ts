@@ -32,7 +32,15 @@ type AgentSession = {
   /** A background job still working or blocked: it can be stopped. A
    * finished job's process may stay live, so `live` alone does not say. */
   jobRunning?: true;
+  /** One line of what it is doing: the pending question or tool when it
+   * waits on you, else its last reply. Conversation content: shown only,
+   * never stored. */
+  preview?: string;
+  /** Context window use as of its last reply. */
+  context?: ContextUse;
 };
+
+type ContextUse = { tokens: number; model?: string };
 
 /** Metadata the core keeps for sessions it has seen live (no content). */
 type RememberedSession = {
@@ -69,6 +77,9 @@ type AgentAdapter = {
   canOpen: (session: AgentSession) => OpenCheck;
   open: (session: AgentSession) => Promise<void>;
   openFolder: (session: AgentSession) => Promise<void>;
+  /** Optional: starts a new chat in this window's folder. Resolves to
+   * whether one was started. */
+  newChat?: () => Promise<boolean>;
   /** Optional: run a chat's plan as a background session, and attach to one. */
   background?: {
     attach: (session: AgentSession) => void;
@@ -97,6 +108,7 @@ export type {
   AgentAdapter,
   AgentSession,
   BackgroundCheck,
+  ContextUse,
   OpenCheck,
   RememberedSession,
   SessionStatus,

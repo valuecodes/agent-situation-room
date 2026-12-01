@@ -294,6 +294,47 @@ button.title:hover:not(:disabled) {
   margin: 0 5px;
 }
 
+/* Context use: a small bar plus the count, tinted as the window fills. */
+.context {
+  --gauge-color: var(--vscode-descriptionForeground);
+  font-variant-numeric: tabular-nums;
+}
+
+.context.ctx-high {
+  --gauge-color: var(--vscode-charts-orange);
+}
+
+.context.ctx-full {
+  --gauge-color: var(--vscode-charts-red);
+  color: var(--vscode-charts-red);
+}
+
+.gauge {
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.gauge-track {
+  fill: var(--gauge-color);
+  opacity: 0.25;
+}
+
+.gauge-fill {
+  fill: var(--gauge-color);
+}
+
+/* What it is doing: its pending question or tool, else its last reply. */
+.preview {
+  margin-top: 2px;
+  margin-left: 14px;
+  overflow: hidden;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.85em;
+  font-style: italic;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Done, Snooze and Pin: over the end of the title, shown on hover or focus,
    so showing them never moves anything. The background repeats the row's
    (a translucent hover color over the sidebar) to hide the title below. */

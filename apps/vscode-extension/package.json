@@ -61,14 +61,26 @@
         "command": "agentSituationRoom.show",
         "title": "Show Dashboard",
         "category": "Agent Situation Room"
+      },
+      {
+        "command": "agentSituationRoom.newChat",
+        "title": "New Claude Code Chat",
+        "category": "Agent Situation Room",
+        "icon": "$(add)",
+        "enablement": "workbenchState != empty"
       }
     ],
     "menus": {
       "view/title": [
         {
+          "command": "agentSituationRoom.newChat",
+          "when": "view == agentSituationRoom.dashboard",
+          "group": "navigation@1"
+        },
+        {
           "command": "agentSituationRoom.refresh",
           "when": "view == agentSituationRoom.dashboard",
-          "group": "navigation"
+          "group": "navigation@2"
         }
       ]
     },
@@ -92,6 +104,13 @@
           "type": "boolean",
           "default": false,
           "description": "Keep refreshing every 30 seconds while the dashboard is hidden, so the attention badge stays current. Off by default to keep CLI calls to a minimum; the dashboard refreshes as soon as it is shown again."
+        },
+        "agentSituationRoom.contextWindowTokens": {
+          "type": "number",
+          "default": 200000,
+          "minimum": 10000,
+          "maximum": 10000000,
+          "markdownDescription": "The context window the gauge measures against, in tokens. Transcripts do not record it: set `1000000` if you use 1M-context models. A chat past this size is measured against 1M."
         },
         "agentSituationRoom.historyDays": {
           "type": "number",

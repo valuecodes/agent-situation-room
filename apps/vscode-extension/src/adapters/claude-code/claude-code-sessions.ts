@@ -8,6 +8,7 @@ import type {
   AdapterSnapshot,
   AgentSession,
   RememberedSession,
+  SessionStatus,
 } from "~/core/types";
 
 type CollectOptions = {
@@ -100,6 +101,20 @@ const fromRemembered = (
 const transcriptTitle = (meta: TranscriptMeta) =>
   meta.customTitle ?? meta.generatedTitle;
 
+/** The preview and context size a transcript offers: what a blocked session
+ * waits on, else its last reply. Shown only, never stored. */
+const transcriptDetails = (
+  meta: TranscriptMeta,
+  status: SessionStatus
+): Pick<AgentSession, "preview" | "context"> => {
+  const waiting = status === "permission" || status === "question";
+  const preview = (waiting ? meta.pending : undefined) ?? meta.lastText;
+  return {
+    ...(preview === undefined ? {} : { preview }),
+    ...(meta.context === undefined ? {} : { context: meta.context }),
+  };
+};
+
 const addHistory = async (
   sessions: Map<string, AgentSession>,
   options: CollectOptions,
@@ -128,6 +143,7 @@ const addHistory = async (
       status: "unknown",
       statusDetail: "From transcript history",
       live: false,
+      ...transcriptDetails(meta, "unknown"),
     });
   }
 };
@@ -136,9 +152,10 @@ const addHistory = async (
  * Keeps a session only when its transcript exists: before the first message
  * there is nothing to open (the Claude Code URI handler would start a fresh
  * conversation instead) and no title. With `titles.read`
- * (`history.enabled`), a placeholder title is replaced by the conversation's
- * own title, or until it has one by its first prompt. The prompt is shown
- * only: `rememberTitle` keeps the placeholder for storage.
+ * (`history.enabled`), it gets a preview and context size, and a placeholder
+ * title is replaced by the conversation's own title, or until it has one by
+ * its first prompt. The prompt is shown only: `rememberTitle` keeps the
+ * placeholder for storage.
  */
 const withTranscript = async (
   session: AgentSession,
@@ -150,23 +167,26 @@ const withTranscript = async (
     return undefined;
   }
   const lastActivity = Math.max(file.mtimeMs, session.lastActivity ?? 0);
-  if (!titles.read || !isPlaceholderTitle(session)) {
+  if (!titles.read) {
     return { ...session, lastActivity };
   }
   const meta = await transcripts.meta(file, titles.budget);
+  const read = {
+    ...session,
+    lastActivity,
+    ...transcriptDetails(meta, session.status),
+  };
+  if (!isPlaceholderTitle(session)) {
+    return read;
+  }
   const title = transcriptTitle(meta);
   if (title !== undefined) {
-    return { ...session, title, lastActivity };
+    return { ...read, title };
   }
   if (meta.firstPrompt !== undefined) {
-    return {
-      ...session,
-      title: meta.firstPrompt,
-      rememberTitle: session.title,
-      lastActivity,
-    };
+    return { ...read, title: meta.firstPrompt, rememberTitle: session.title };
   }
-  return { ...session, lastActivity };
+  return read;
 };
 
 /** Merges live CLI entries, remembered sessions and transcript history. */
@@ -211,4 +231,4 @@ const collectClaudeSessions = async (
   };
 };
 
-export { collectClaudeSessions, PROVIDER_ID };
+export { collectClaudeSessions, PROVIDER_ID, transcriptDetails };
