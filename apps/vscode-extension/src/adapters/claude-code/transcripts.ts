@@ -368,6 +368,7 @@ export type { TranscriptFile, TranscriptReader };
 export {
   createTranscriptReader,
   encodeProjectDir,
+  plainFile,
   readTranscriptMeta,
   resolveConfigDir,
 };

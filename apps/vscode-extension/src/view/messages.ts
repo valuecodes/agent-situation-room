@@ -16,6 +16,12 @@ type SessionRow = {
   status: SessionStatus;
   statusDetail?: string;
   live: boolean;
+  /** A background session: attach to it instead of opening it. */
+  background: boolean;
+  /** Its plan can be run in a fresh background session. */
+  canRunPlan: boolean;
+  /** A job still starting: shown in its chat's place, with no actions. */
+  placeholder?: boolean;
   /** Completed because the user marked it (so it can be reopened). */
   manuallyCompleted: boolean;
   open: OpenAction;
@@ -48,7 +54,9 @@ type KeyedAction =
   | "pin"
   | "unpin"
   | "snooze"
-  | "unsnooze";
+  | "unsnooze"
+  | "attach"
+  | "runPlan";
 
 type ReorderMessage = {
   type: "reorder";
@@ -72,6 +80,8 @@ const KEYED_ACTIONS = new Set<string>([
   "unpin",
   "snooze",
   "unsnooze",
+  "attach",
+  "runPlan",
 ]);
 const MAX_KEY_LENGTH = 200;
 

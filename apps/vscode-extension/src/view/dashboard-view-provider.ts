@@ -60,11 +60,47 @@ const toRow = (
     status: session.status,
     statusDetail: session.statusDetail,
     live: session.live,
+    background: session.background === true,
+    // Marked done means its plan already went to a job (or the user settled it).
+    canRunPlan:
+      !marks.manual.has(session.key) &&
+      adapter?.background?.canRunPlan(session).ok === true,
     manuallyCompleted: marks.manual.has(session.key),
     open: check.kind,
     openReason: check.kind === "chat" ? undefined : check.reason,
   };
 };
+
+/** A job being started for a chat, shown before `claude agents` lists it. */
+type StartingJob = {
+  title: string;
+  provider: string;
+  projectPath?: string;
+  since: number;
+};
+
+/** How long a starting row waits for its job's own row before it goes. */
+const STARTING_TTL_MS = 60_000;
+const STARTING_NOTE = "Starting in the background…";
+
+/** Shown at once in the chat's place, so the click feels instant. */
+const startingRow = (sourceKey: string, job: StartingJob): SessionRow => ({
+  key: `starting:${sourceKey}`,
+  provider: job.provider,
+  title: job.title,
+  projectPath: job.projectPath,
+  lastActivity: job.since,
+  status: "in-progress",
+  live: true,
+  background: false,
+  canRunPlan: false,
+  manuallyCompleted: false,
+  open: "none",
+  openReason: STARTING_NOTE,
+  bucket: "running",
+  section: sectionOf("running", false),
+  placeholder: true,
+});
 
 const renderHtml = (webview: vscode.Webview, extensionUri: vscode.Uri) => {
   const nonce = randomBytes(16).toString("base64");
@@ -98,6 +134,10 @@ const renderHtml = (webview: vscode.Webview, extensionUri: vscode.Uri) => {
 const createDashboardViewProvider = (options: ProviderOptions) => {
   const { store, adapters } = options;
   let view: vscode.WebviewView | undefined;
+  /** Chats whose plan is being started right now. */
+  const running = new Set<string>();
+  /** Source chat key -> its job, until the job's own row is listed. */
+  const starting = new Map<string, StartingJob>();
 
   const adapterFor = (session: AgentSession) =>
     adapters.find((adapter) => adapter.id === session.providerId);
@@ -105,9 +145,20 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
   const buildState = (): DashboardState => {
     const snapshot = store.snapshot();
     const marks = { ...snapshot, now: Date.now() };
-    const rows = snapshot.sessions.map((session) =>
-      toRow(session, adapterFor(session), marks)
-    );
+    for (const [key, job] of starting) {
+      const listed = snapshot.sessions.some(
+        (session) => session.background === true && session.title === job.title
+      );
+      if (listed || marks.now - job.since > STARTING_TTL_MS) {
+        starting.delete(key);
+      }
+    }
+    const rows = [
+      ...[...starting].map(([key, job]) => startingRow(key, job)),
+      ...snapshot.sessions.map((session) =>
+        toRow(session, adapterFor(session), marks)
+      ),
+    ];
     return {
       rows,
       recap: recapOf(rows.map((row) => row.bucket)),
@@ -198,6 +249,45 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
       }
       case "unsnooze": {
         await store.unsnooze(session.key);
+        return;
+      }
+      case "runPlan": {
+        const background = adapter.background;
+        if (
+          running.has(session.key) ||
+          store.snapshot().manual.has(session.key) ||
+          background?.canRunPlan(session).ok !== true
+        ) {
+          return;
+        }
+        // Held for the whole launch, so repeated clicks start one job.
+        running.add(session.key);
+        // At once, before the launch: a starting row takes the chat's place
+        // (the chat goes to Done; Reopen brings it back). Undone on failure.
+        starting.set(session.key, {
+          title: background.jobTitle(session),
+          provider: adapter.displayName,
+          projectPath: session.projectPath,
+          since: Date.now(),
+        });
+        await store.markCompleted(session.key);
+        let started = false;
+        try {
+          started = await background.runPlan(session);
+        } finally {
+          running.delete(session.key);
+          if (!started) {
+            starting.delete(session.key);
+            await store.reopen(session.key);
+          }
+        }
+        options.refresh();
+        return;
+      }
+      case "attach": {
+        if (session.background === true) {
+          adapter.background?.attach(session);
+        }
         return;
       }
       default: {

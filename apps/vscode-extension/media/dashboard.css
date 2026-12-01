@@ -250,6 +250,34 @@ select {
   box-shadow: inset 0 0 0 1.5px var(--status-color);
 }
 
+/* Background jobs: an open ring instead of the dot (a shape, so it does not
+   rely on color), spinning while the job works. */
+.is-background .dot {
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--status-color);
+  border-top-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.is-background.status-in-progress .dot {
+  animation: background-spin 1s linear infinite;
+}
+
+@keyframes background-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-background.status-in-progress .dot {
+    animation: none;
+  }
+}
+
 .status-idle .status,
 .status-unknown .status,
 .status-completed .status {

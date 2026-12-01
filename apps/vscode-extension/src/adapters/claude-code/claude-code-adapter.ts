@@ -1,17 +1,33 @@
 import { join } from "node:path";
 import * as vscode from "vscode";
 
-import { runAgentsCli } from "~/adapters/claude-code/agents-cli";
+import {
+  attachArgs,
+  planRunArgs,
+  runAgentsCli,
+  runPlanInBackground,
+} from "~/adapters/claude-code/agents-cli";
 import {
   collectClaudeSessions,
   PROVIDER_ID,
 } from "~/adapters/claude-code/claude-code-sessions";
 import {
+  checkPlanFile,
+  hasShipFeature,
+} from "~/adapters/claude-code/plan-file";
+import { isLiveEntry } from "~/adapters/claude-code/status";
+import {
   createTranscriptReader,
   resolveConfigDir,
 } from "~/adapters/claude-code/transcripts";
+import type { TranscriptReader } from "~/adapters/claude-code/transcripts";
 import { isSamePath } from "~/core/paths";
-import type { AgentAdapter, AgentSession, OpenCheck } from "~/core/types";
+import type {
+  AgentAdapter,
+  AgentSession,
+  BackgroundCheck,
+  OpenCheck,
+} from "~/core/types";
 // User-level only: a cloned repository cannot choose the executable.
 import { readClaudePath } from "~/settings";
 
@@ -21,6 +37,10 @@ const CLAUDE_EXTENSION_ID = "anthropic.claude-code";
 const DAY_MS = 86_400_000;
 
 const canOpen = (session: AgentSession): OpenCheck => {
+  // Opening it in a tab would resume a second copy: attach instead.
+  if (session.background === true) {
+    return { kind: "none", reason: "Background session · click to attach" };
+  }
   if (vscode.extensions.getExtension(CLAUDE_EXTENSION_ID) === undefined) {
     return {
       kind: "none",
@@ -75,6 +95,163 @@ const openFolder = async (session: AgentSession) => {
     forceNewWindow: true,
   });
 };
+
+/** An open terminal this extension started with exactly these arguments. */
+const findTerminal = (shellArgs: string[]) =>
+  vscode.window.terminals.find((terminal) => {
+    if (terminal.exitStatus !== undefined) {
+      return false;
+    }
+    const options = terminal.creationOptions;
+    return (
+      "shellArgs" in options &&
+      Array.isArray(options.shellArgs) &&
+      options.shellArgs.join("\n") === shellArgs.join("\n")
+    );
+  });
+
+/**
+ * `claude attach` in a terminal, reusing the one already attached to this
+ * job while it is open; also reopens a stopped background session.
+ */
+const attach = (session: AgentSession) => {
+  const shellArgs = attachArgs(session.sessionId);
+  const terminal =
+    findTerminal(shellArgs) ??
+    vscode.window.createTerminal({
+      name: `Claude: ${session.title}`.slice(0, 60),
+      cwd: session.projectPath,
+      // The CLI itself, not a shell: nothing is quoted or interpreted.
+      shellPath: readClaudePath(),
+      shellArgs,
+    });
+  terminal.show();
+};
+
+type BackgroundDeps = {
+  configDir: string;
+  transcripts: TranscriptReader;
+  /** Transcript reading is allowed (`history.enabled`). */
+  readsTranscripts: () => boolean;
+};
+
+/** The job's `--name`, also its title in the dashboard and in `claude agents`. */
+const jobName = (session: AgentSession) =>
+  `Ship: ${session.title}`.slice(0, 60);
+
+/** A plan runs from any chat with a known folder, open or not. */
+const canRunPlan = (
+  session: AgentSession,
+  deps: BackgroundDeps
+): BackgroundCheck => {
+  if (session.background === true) {
+    return { ok: false, reason: "Already a background session." };
+  }
+  if (session.projectPath === undefined) {
+    return { ok: false, reason: "The project folder is unknown." };
+  }
+  if (!deps.readsTranscripts()) {
+    return {
+      ok: false,
+      reason: "Finding the chat's plan needs transcript reading (history).",
+    };
+  }
+  return { ok: true };
+};
+
+/**
+ * Finds the chat's plan (the path plan mode recorded, never its content),
+ * checks it and `/ship-feature`, and starts a fresh background session that
+ * ships it. A job already running under the same name is not started
+ * again. A launch that fails or times out is checked against
+ * `claude agents` first: it may have started anyway, and a retry would
+ * start it twice. Resolves to whether a job now runs the chat's plan.
+ */
+const runPlan = async (
+  session: AgentSession,
+  deps: BackgroundDeps
+): Promise<boolean> => {
+  const { projectPath } = session;
+  if (projectPath === undefined) {
+    return false;
+  }
+  const file = await deps.transcripts.find(session.sessionId, projectPath);
+  const meta =
+    file === undefined
+      ? undefined
+      : await deps.transcripts.meta(file, { looks: 1 });
+  if (meta?.planFile === undefined) {
+    void vscode.window.showWarningMessage(
+      "No plan found in this chat. Make one in plan mode first."
+    );
+    return false;
+  }
+  const planFile = await checkPlanFile(deps.configDir, meta.planFile);
+  if (planFile === undefined) {
+    void vscode.window.showErrorMessage(
+      "The chat's plan is not a plain plan file in the Claude Code plans folder, so it was not run."
+    );
+    return false;
+  }
+  if (!(await hasShipFeature(deps.configDir, projectPath))) {
+    void vscode.window.showErrorMessage(
+      "No /ship-feature command found in ~/.claude/commands or the project's .claude/commands."
+    );
+    return false;
+  }
+  const name = jobName(session);
+  const claudePath = readClaudePath();
+  const before = await runAgentsCli(claudePath);
+  const running = before.ok
+    ? before.entries.find(
+        (entry) =>
+          entry.kind === "background" &&
+          entry.name === name &&
+          isLiveEntry(entry)
+      )
+    : undefined;
+  if (running !== undefined) {
+    void vscode.window.showInformationMessage(
+      "This chat's plan is already running in the background. Click its row in the dashboard to attach."
+    );
+    return true;
+  }
+  // `startedAt` is in milliseconds; a second of slack for clock rounding.
+  const clickedAt = Date.now() - 1000;
+  const result = await runPlanInBackground(
+    claudePath,
+    projectPath,
+    planRunArgs(name, planFile)
+  );
+  if (!result.ok) {
+    const cli = await runAgentsCli(claudePath);
+    const started =
+      cli.ok &&
+      cli.entries.some(
+        (entry) =>
+          entry.kind === "background" &&
+          entry.name === name &&
+          (entry.startedAt ?? 0) >= clickedAt
+      );
+    if (!started) {
+      void vscode.window.showErrorMessage(result.error);
+      return false;
+    }
+  }
+  const id =
+    result.ok && result.shortId !== undefined ? ` (${result.shortId})` : "";
+  void vscode.window.showInformationMessage(
+    `The plan is shipping in the background${id}. Its row replaces this chat in the dashboard: click it to attach, and answer there when it asks.`
+  );
+  return true;
+};
+
+const createBackgroundActions = (deps: BackgroundDeps) => ({
+  attach,
+  canRunPlan: (session: AgentSession) => canRunPlan(session, deps),
+  runPlan: (session: AgentSession) => runPlan(session, deps),
+  jobTitle: jobName,
+});
 
 /**
  * Claude Code appends to a session's transcript whenever its state moves
@@ -137,6 +314,11 @@ const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
     canOpen,
     open,
     openFolder,
+    background: createBackgroundActions({
+      configDir,
+      transcripts,
+      readsTranscripts: () => settings().historyEnabled,
+    }),
   };
 };
 

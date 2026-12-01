@@ -89,20 +89,23 @@ const parseAgentsJson = (text: string): CliResult => {
 };
 
 // Error text never includes CLI output: only the failure kind.
-const describeError = (error: {
-  code?: string | number | null;
-  killed?: boolean;
-}) => {
+const describeError = (
+  error: {
+    code?: string | number | null;
+    killed?: boolean;
+  },
+  command = "`claude agents --json`"
+) => {
   if (error.code === "ENOENT") {
     return "Claude CLI not found. Set `agentSituationRoom.claudePath` in your user settings.";
   }
   if (error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
-    return "`claude agents --json` output was too large.";
+    return `${command} output was too large.`;
   }
   if (error.killed === true) {
-    return "`claude agents --json` timed out.";
+    return `${command} timed out.`;
   }
-  return "`claude agents --json` failed. Is your Claude Code CLI up to date?";
+  return `${command} failed. Is your Claude Code CLI up to date?`;
 };
 
 /** Runs `claude agents --json --all` without a shell. */
@@ -127,5 +130,85 @@ const runAgentsCli = (claudePath: string): Promise<CliResult> =>
     );
   });
 
+// Starting the background service can take a few seconds the first time.
+const BACKGROUND_TIMEOUT_MS = 30_000;
+// `--bg` refuses to run in a folder the user has not trusted yet.
+const UNTRUSTED_PATTERN = /workspace not trusted/i;
+const UNTRUSTED_ERROR =
+  "Claude Code does not trust this folder yet: run `claude` there once and accept the trust prompt.";
+
+/** `claude attach` takes the short id: the session ID's first 8 characters. */
+const attachArgs = (sessionId: string): string[] => [
+  "attach",
+  sessionId.slice(0, 8),
+];
+
+type PlanRunResult =
+  | { ok: true; shortId?: string }
+  | { ok: false; error: string; timedOut: boolean };
+
+const PLAN_COMMAND = "`claude --bg`";
+// The line `--bg` prints: `backgrounded · <short id> · <name>`.
+const BACKGROUNDED_PATTERN = /backgrounded · ([0-9a-f]{8})\b/;
+
+/**
+ * `claude --bg` running `/ship-feature <plan file>` in a fresh session:
+ * the job sees only the plan. `/ship-feature` makes its own git worktree,
+ * so no `--worktree` here. The command is one argv entry starting with `/`.
+ */
+const planRunArgs = (name: string, planFile: string): string[] => [
+  "--bg",
+  "--name",
+  name,
+  "--permission-mode",
+  "auto",
+  `/ship-feature ${planFile}`,
+];
+
+const parseBackgrounded = (stdout: string): string | undefined =>
+  BACKGROUNDED_PATTERN.exec(stdout)?.[1];
+
+/** Starts the plan job in `cwd`, without a shell. */
+const runPlanInBackground = (
+  claudePath: string,
+  cwd: string,
+  args: string[]
+): Promise<PlanRunResult> =>
+  new Promise((resolve) => {
+    execFile(
+      claudePath,
+      args,
+      {
+        cwd,
+        timeout: BACKGROUND_TIMEOUT_MS,
+        maxBuffer: MAX_BUFFER_BYTES,
+        windowsHide: true,
+        encoding: "utf8",
+      },
+      (error, stdout, stderr) => {
+        // Checked on both streams and any exit code: the CLI does not
+        // document where it prints this.
+        if (UNTRUSTED_PATTERN.test(`${stdout}\n${stderr}`)) {
+          resolve({ ok: false, error: UNTRUSTED_ERROR, timedOut: false });
+        } else if (error === null) {
+          resolve({ ok: true, shortId: parseBackgrounded(stdout) });
+        } else {
+          resolve({
+            ok: false,
+            error: describeError(error, PLAN_COMMAND),
+            timedOut: error.killed === true,
+          });
+        }
+      }
+    );
+  });
+
 export type { AgentsEntry, CliResult };
-export { parseAgentsJson, runAgentsCli };
+export {
+  attachArgs,
+  parseAgentsJson,
+  parseBackgrounded,
+  planRunArgs,
+  runAgentsCli,
+  runPlanInBackground,
+};

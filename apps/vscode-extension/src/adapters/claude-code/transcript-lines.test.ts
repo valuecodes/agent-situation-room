@@ -11,7 +11,36 @@ const user = (content: unknown, extra: object = {}) => ({
   ...extra,
 });
 
+const plan = (type: string, planFilePath: unknown) => ({
+  type: "attachment",
+  attachment: { type, planFilePath },
+});
+
 describe("extractMeta", () => {
+  it("takes the plan file of the last plan-mode attachment", () => {
+    expect(
+      extractMeta(
+        lines(
+          plan("plan_mode", "/c/plans/first-plan.md"),
+          plan("plan_mode_exit", "/c/plans/second-plan.md"),
+          // Not plan-mode attachments, or not a string: ignored.
+          plan("other", "/c/plans/other.md"),
+          plan("plan_mode", 42),
+          { type: "assistant", planFilePath: "/c/plans/tool.md" }
+        )
+      ).planFile
+    ).toBe("/c/plans/second-plan.md");
+    expect(
+      extractMeta(
+        lines(
+          plan("plan_mode_exit", "/c/plans/old-plan.md"),
+          plan("plan_mode", "/c/plans/new-plan.md")
+        )
+      ).planFile
+    ).toBe("/c/plans/new-plan.md");
+    expect(extractMeta(lines({ type: "user" })).planFile).toBeUndefined();
+  });
+
   it("separates a custom title from the generated one", () => {
     expect(
       extractMeta(

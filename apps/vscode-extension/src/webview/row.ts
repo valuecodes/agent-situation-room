@@ -21,6 +21,7 @@ const ICONS = {
     "M9.5 2.5l4 4-2 1-2.5 2.5-.5 2.5-5-5 2.5-.5L8.5 4.5z",
     "M5.5 10.5l-3 3",
   ],
+  play: ["M5 3.5v9l7-4.5z"],
 } satisfies Record<string, string[]>;
 
 const icon = (name: keyof typeof ICONS, filled = false) => {
@@ -57,9 +58,20 @@ const iconButton = (
   return node;
 };
 
-/** Done, Snooze and Pin, shown on hover or keyboard focus. */
+/** Run in background, Done, Snooze and Pin, shown on hover or keyboard
+ * focus. */
 const renderActions = (row: SessionRow) => {
   const actions = el("div", "row-actions");
+  if (row.canRunPlan) {
+    actions.append(
+      iconButton(
+        "Run in background: ships this chat's plan with /ship-feature",
+        "runPlan",
+        row,
+        icon("play")
+      )
+    );
+  }
   if (row.manuallyCompleted) {
     actions.append(iconButton("Reopen", "reopen", row, icon("reopen")));
   } else if (row.status !== "completed") {
@@ -79,9 +91,10 @@ const renderActions = (row: SessionRow) => {
 };
 
 /**
- * The title is the row's main action (Open Chat or Open Project), so it is
- * a button; clicking elsewhere on the row triggers it too (see main.ts).
- * With nothing to open it is plain text and the meta line says why.
+ * The title is the row's main action (Open Chat, Open Project, or Attach for
+ * a background session), so it is a button; clicking elsewhere on the row
+ * triggers it too (see main.ts). With nothing to open it is plain text and
+ * the meta line says why.
  */
 const MAIN_ACTION: Record<SessionRow["open"], KeyedAction | undefined> = {
   chat: "open",
@@ -91,8 +104,13 @@ const MAIN_ACTION: Record<SessionRow["open"], KeyedAction | undefined> = {
 
 const REORDER_HINT = "Drag to reorder (Alt+↑/↓)";
 
+const TITLE_HINT: Partial<Record<KeyedAction, string>> = {
+  open: "Open chat",
+  attach: "Attach in a terminal",
+};
+
 const renderTitle = (row: SessionRow, reorderable: boolean) => {
-  const action = MAIN_ACTION[row.open];
+  const action = row.background ? "attach" : MAIN_ACTION[row.open];
   const hint = reorderable ? `\n${REORDER_HINT}` : "";
   if (action === undefined) {
     const title = el("span", "title", row.title);
@@ -103,10 +121,11 @@ const renderTitle = (row: SessionRow, reorderable: boolean) => {
   title.type = "button";
   title.dataset.action = action;
   title.dataset.key = row.key;
+  const label = TITLE_HINT[action];
   title.title =
-    (action === "open"
-      ? `Open chat: ${row.title} (${row.provider})`
-      : (row.openReason ?? `Open project: ${row.title}`)) + hint;
+    (label === undefined
+      ? (row.openReason ?? `Open project: ${row.title}`)
+      : `${label}: ${row.title} (${row.provider})`) + hint;
   return title;
 };
 
@@ -119,14 +138,20 @@ const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
   // Colored by its own status; tiles and section headers use the group
   // color (see dashboard.css).
   const item = el("li", `session status-${row.status}`);
+  // Background jobs (and one still starting) get an open ring for a dot,
+  // spinning while the job works (see dashboard.css).
+  if (row.background || row.placeholder === true) {
+    item.classList.add("is-background");
+  }
   item.dataset.key = row.key;
-  item.draggable = options.reorderable;
+  // A job still starting is not a session yet: nothing to move or act on.
+  const placeholder = row.placeholder === true;
+  item.draggable = options.reorderable && !placeholder;
   const line = el("div", "line");
-  line.append(
-    el("span", "dot"),
-    renderTitle(row, options.reorderable),
-    renderActions(row)
-  );
+  line.append(el("span", "dot"), renderTitle(row, item.draggable));
+  if (!placeholder) {
+    line.append(renderActions(row));
+  }
   const meta = el("div", "meta");
   const [status, ...rest] = rowMeta(row, now, options.showProject);
   const statusPart = el("span", "status", status);
