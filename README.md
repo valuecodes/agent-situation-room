@@ -59,16 +59,17 @@ oxlint prints nothing when there are no findings, so silent output means clean.
 CI runs typecheck, lint, knip, format:check, test, build and a gitleaks secret scan on
 PRs and on push to `main`, plus CodeQL code scanning (public repos only) and actionlint + zizmor over the
 workflow files. The checks live once in `checks.yml`, called by `feature.yml` (PRs) and
-`main.yml` (push to `main`). The `all-passed` job fans them in:
-require only that check in branch protection.
+`main.yml` (push to `main`). To save Actions minutes, the six checks run as steps of
+one `check` job, workflow-lint runs only when `.github/` changed, and draft and
+docs-only PRs run nothing.
 
 ## Use this template
 
 Use GitHub's **Use this template** button, then go through the new repo's settings:
 
-1. **Rules → Rulesets**: add a ruleset for `main` that requires a pull request and
-   the `all-passed` status check. That one check fans in every CI job, so it is the
-   only one to list.
+1. **Rules → Rulesets**: add a ruleset for `main` that requires a pull request. Do not
+   require a status check: docs-only PRs skip CI, so a required check would never
+   report.
 2. **Code security → Code scanning**: turn _default setup_ **off**. CodeQL runs from
    `checks.yml` on public repos, and GitHub rejects its uploads while default setup is
    on. On private repos the job is skipped, since CodeQL there needs GitHub Code Security.

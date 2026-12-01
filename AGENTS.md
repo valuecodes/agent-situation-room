@@ -79,10 +79,19 @@ secret-scan and workflow-lint. `feature.yml` calls it on PRs and
 `main.yml` on push to `main` (deploy jobs go there). secret-scan and workflow-lint call the
 reusable workflows from `valuecodes/maintain-kit`: gitleaks over the full git history,
 and actionlint (with shellcheck) and zizmor over the workflow and action files. Each tool reads `.github/actionlint.yaml` / `zizmor.yml` if
-added. `all-passed` in `feature.yml` fans the checks in and is the one check to require
-in branch protection. The typecheck, test and build
-jobs restore Turbo's `.turbo` cache from the previous run of the same task, so
-unchanged packages replay instead of rerunning.
+added.
+
+To save Actions minutes (each job is billed rounded up to a whole minute and
+reinstalls the workspace), the six checks run as steps of one `check` job; each step
+runs even after an earlier one failed, so one run reports every failure.
+workflow-lint runs only when `.github/` changed: in the PR's whole diff, or in a
+push since its `before`. `feature.yml` skips draft PRs (they run on
+`ready_for_review`) and docs-only PRs (`**/*.md`, `docs/**`), so those get no CI
+format:check or secret-scan before merge; the pre-commit hook and the push to `main`
+still run them. No status check is required, since a path-filtered PR would never
+report it. The `check` job restores Turbo's `.turbo` cache from the previous run, so
+unchanged packages replay instead of rerunning; the cache is saved only when the
+whole job passes.
 
 Dependabot (`.github/dependabot.yml`) bumps the SHA-pinned actions and reusable workflows
 monthly in one grouped PR; npm dependencies are updated by hand.
