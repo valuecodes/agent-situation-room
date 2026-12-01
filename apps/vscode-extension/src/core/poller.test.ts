@@ -43,6 +43,40 @@ describe("createPoller", () => {
     poller.dispose();
   });
 
+  it("lets one soon() call ask for a shorter gap", async () => {
+    const task = vi.fn(() => Promise.resolve());
+    const poller = createPoller(task, () => undefined, { minGapMs: 2000 });
+    poller.kick();
+    await vi.advanceTimersByTimeAsync(0);
+    poller.soon();
+    poller.soon(750);
+    await vi.advanceTimersByTimeAsync(749);
+    expect(task).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(task).toHaveBeenCalledTimes(2);
+    poller.dispose();
+  });
+
+  it("keeps the shortest gap asked for during a run", async () => {
+    const pending: (() => void)[] = [];
+    const task = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          pending.push(resolve);
+        })
+    );
+    const poller = createPoller(task, () => undefined, { minGapMs: 2000 });
+    poller.kick();
+    poller.soon(750);
+    poller.soon();
+    pending.shift()?.();
+    await vi.advanceTimersByTimeAsync(749);
+    expect(task).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(task).toHaveBeenCalledTimes(2);
+    poller.dispose();
+  });
+
   it("does not delay a regular run that is already due sooner", async () => {
     const task = vi.fn(() => Promise.resolve());
     const poller = createPoller(task, () => 500, { minGapMs: 2000 });

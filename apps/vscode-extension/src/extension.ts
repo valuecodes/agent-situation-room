@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 import { createClaudeCodeAdapter } from "~/adapters/claude-code/claude-code-adapter";
 import { createPoller } from "~/core/poller";
 import { createSessionStore } from "~/core/session-store";
+import type { ActivityKind } from "~/core/types";
 import { readSettings, SECTION } from "~/settings";
 import {
   createDashboardViewProvider,
@@ -15,6 +16,11 @@ import {
 } from "~/view/open-handoff";
 
 const HIDDEN_POLL_MS = 30_000;
+// Gap after the last refresh for a session state change (a permission prompt,
+// a question, busy or idle). About one `claude agents` run, so a burst costs
+// one follow-up refresh. Other activity (transcript writes, near constant
+// while agents work) keeps the poller's default 2 s gap to save CPU.
+const STATE_GAP_MS = 750;
 
 const activate = (context: vscode.ExtensionContext) => {
   // Logs only counts and error kinds, never CLI output or transcript content.
@@ -91,14 +97,16 @@ const activate = (context: vscode.ExtensionContext) => {
     dashboard.update();
   });
 
-  // Agent activity refreshes within about two seconds (throttled), so the
-  // regular interval is only a fallback. Hidden views follow `pollWhenHidden`.
-  const onActivity = () => {
+  // A session state change usually refreshes within about a second (at most
+  // one state gap plus one CLI run), other agent activity within about two.
+  // The regular interval is only a fallback. Hidden views follow
+  // `pollWhenHidden`.
+  const onActivity = (kind: ActivityKind) => {
     if (
       dashboard.exists() &&
       (dashboard.isVisible() || readSettings().pollWhenHidden)
     ) {
-      poller.soon();
+      poller.soon(kind === "state" ? STATE_GAP_MS : undefined);
     }
   };
   const watchers = adapters.flatMap((adapter) =>
