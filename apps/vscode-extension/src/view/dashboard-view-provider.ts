@@ -62,6 +62,7 @@ const toRow = (
     live: session.live,
     background: session.background === true,
     canBackground: adapter?.background?.canMove(session).ok === true,
+    canRunPlan: adapter?.background?.canRunPlan(session).ok === true,
     manuallyCompleted: marks.manual.has(session.key),
     open: check.kind,
     openReason: check.kind === "chat" ? undefined : check.reason,
@@ -206,6 +207,14 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         const background = adapter.background;
         if (background?.canMove(session).ok === true) {
           await background.move(session);
+          options.refresh();
+        }
+        return;
+      }
+      case "runPlan": {
+        const background = adapter.background;
+        if (background?.canRunPlan(session).ok === true) {
+          await background.runPlan(session);
           options.refresh();
         }
         return;

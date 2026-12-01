@@ -204,13 +204,74 @@ const runBackground = (
     );
   });
 
+type PlanRunResult =
+  | { ok: true; shortId?: string }
+  | { ok: false; error: string; timedOut: boolean };
+
+const PLAN_COMMAND = "`claude --bg`";
+// The line `--bg` prints: `backgrounded · <short id> · <name>`.
+const BACKGROUNDED_PATTERN = /backgrounded · ([0-9a-f]{8})\b/;
+
+/**
+ * `claude --bg` running `/ship-feature <plan file>` in a fresh session:
+ * the job sees only the plan. `/ship-feature` makes its own git worktree,
+ * so no `--worktree` here. The command is one argv entry starting with `/`.
+ */
+const planRunArgs = (name: string, planFile: string): string[] => [
+  "--bg",
+  "--name",
+  name,
+  "--permission-mode",
+  "auto",
+  `/ship-feature ${planFile}`,
+];
+
+const parseBackgrounded = (stdout: string): string | undefined =>
+  BACKGROUNDED_PATTERN.exec(stdout)?.[1];
+
+/** Starts the plan job in `cwd`, without a shell. */
+const runPlanInBackground = (
+  claudePath: string,
+  cwd: string,
+  args: string[]
+): Promise<PlanRunResult> =>
+  new Promise((resolve) => {
+    execFile(
+      claudePath,
+      args,
+      {
+        cwd,
+        timeout: BACKGROUND_TIMEOUT_MS,
+        maxBuffer: MAX_BUFFER_BYTES,
+        windowsHide: true,
+        encoding: "utf8",
+      },
+      (error, stdout, stderr) => {
+        if (UNTRUSTED_PATTERN.test(`${stdout}\n${stderr}`)) {
+          resolve({ ok: false, error: UNTRUSTED_ERROR, timedOut: false });
+        } else if (error === null) {
+          resolve({ ok: true, shortId: parseBackgrounded(stdout) });
+        } else {
+          resolve({
+            ok: false,
+            error: describeError(error, PLAN_COMMAND),
+            timedOut: error.killed === true,
+          });
+        }
+      }
+    );
+  });
+
 export type { AgentsEntry, CliResult };
 export {
   attachArgs,
   backgroundArgs,
   isSafePrompt,
   parseAgentsJson,
+  parseBackgrounded,
   parseBackgroundOutput,
+  planRunArgs,
   runAgentsCli,
   runBackground,
+  runPlanInBackground,
 };

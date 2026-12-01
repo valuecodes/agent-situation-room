@@ -23,6 +23,10 @@ describe("parseWebviewMessage", () => {
       type: "attach",
       key: "k",
     });
+    expect(parseWebviewMessage({ type: "runPlan", key: "k" })).toStrictEqual({
+      type: "runPlan",
+      key: "k",
+    });
   });
 
   it("drops only the key, never passing extra fields such as paths", () => {

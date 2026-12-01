@@ -21,6 +21,7 @@ const ICONS = {
     "M9.5 2.5l4 4-2 1-2.5 2.5-.5 2.5-5-5 2.5-.5L8.5 4.5z",
     "M5.5 10.5l-3 3",
   ],
+  play: ["M5 3.5v9l7-4.5z"],
   // An arrow down into a tray: send it off to run on its own.
   background: ["M8 2.5v7", "M5 6.5l3 3 3-3", "M2.5 11v2.5h11V11"],
 } satisfies Record<string, string[]>;
@@ -59,9 +60,20 @@ const iconButton = (
   return node;
 };
 
-/** Background, Done, Snooze and Pin, shown on hover or keyboard focus. */
+/** Run plan, Background, Done, Snooze and Pin, shown on hover or keyboard
+ * focus. */
 const renderActions = (row: SessionRow) => {
   const actions = el("div", "row-actions");
+  if (row.canRunPlan) {
+    actions.append(
+      iconButton(
+        "Ship this chat's plan in the background (/ship-feature)",
+        "runPlan",
+        row,
+        icon("play")
+      )
+    );
+  }
   if (row.canBackground) {
     actions.append(
       iconButton(

@@ -5,9 +5,12 @@ import {
   backgroundArgs,
   isSafePrompt,
   parseAgentsJson,
+  parseBackgrounded,
   parseBackgroundOutput,
+  planRunArgs,
   runAgentsCli,
   runBackground,
+  runPlanInBackground,
 } from "~/adapters/claude-code/agents-cli";
 
 const ID = "d048917d-78eb-4912-b5d0-1e8edd279a06";
@@ -113,6 +116,34 @@ describe("background helpers", () => {
       ID,
       "--bg",
     ]);
+  });
+
+  it("ships a plan in a fresh background session, prompt last", () => {
+    expect(planRunArgs("Ship: x", "/c/plans/soft-rabbit.md")).toStrictEqual([
+      "--bg",
+      "--name",
+      "Ship: x",
+      "--permission-mode",
+      "auto",
+      "/ship-feature /c/plans/soft-rabbit.md",
+    ]);
+    expect(planRunArgs("n", "/p.md")).not.toContain("--worktree");
+  });
+
+  it("reads the short id of a started job", () => {
+    expect(parseBackgrounded("backgrounded · 813a0e33 · asr-cmdtest")).toBe(
+      "813a0e33"
+    );
+    expect(parseBackgrounded("Starting background service…")).toBeUndefined();
+  });
+
+  it("reports a missing CLI for a plan run without claiming a timeout", async () => {
+    const result = await runPlanInBackground(
+      "/nonexistent/claude-binary",
+      process.cwd(),
+      planRunArgs("n", "/p.md")
+    );
+    expect(result).toMatchObject({ ok: false, timedOut: false });
   });
 
   it("attaches by the short id", () => {

@@ -1,6 +1,7 @@
 // Parsing of transcript JSONL lines, best effort: the format is internal to
-// Claude Code. Only titles, the first prompt and the working directory are
-// taken; everything else is skipped, most of it without parsing.
+// Claude Code. Only titles, the first prompt, the working directory and the
+// plan file path are taken; everything else is skipped, most of it without
+// parsing.
 
 type TranscriptMeta = {
   /** A title the user set (e.g. `/rename`). */
@@ -10,6 +11,8 @@ type TranscriptMeta = {
   /** The first prompt the user typed, cleaned and shortened. */
   firstPrompt?: string;
   cwd?: string;
+  /** The plan file plan mode last wrote to (a path, never its content). */
+  planFile?: string;
 };
 
 /** Everything found so far in one transcript. */
@@ -19,6 +22,7 @@ type Found = {
   summary?: string;
   firstPrompt?: string;
   cwd?: string;
+  planFile?: string;
 };
 
 const MAX_TITLE = 200;
@@ -30,6 +34,28 @@ const TITLE_FIELDS = [
   ["ai-title", "aiTitle"],
   ["summary", "summary"],
 ] as const;
+
+// Attachments plan mode adds when it starts or ends; both name the plan file.
+const PLAN_ATTACHMENTS = new Set(["plan_mode", "plan_mode_exit"]);
+
+/** `attachment.planFilePath` of a plan-mode attachment line, if any. */
+const planFileOf = (record: Record<string, unknown>): string | undefined => {
+  if (record.type !== "attachment") {
+    return undefined;
+  }
+  const { attachment } = record;
+  if (typeof attachment !== "object" || attachment === null) {
+    return undefined;
+  }
+  const { type, planFilePath } = attachment as Record<string, unknown>;
+  return typeof type === "string" &&
+    PLAN_ATTACHMENTS.has(type) &&
+    typeof planFilePath === "string" &&
+    planFilePath.length > 0 &&
+    planFilePath.length <= MAX_CWD
+    ? planFilePath
+    : undefined;
+};
 
 const PASTED_CONTENT =
   /<pasted_content\b[^>]*>[\s\S]*?<\/pasted_content[^>]*>/g;
@@ -96,8 +122,9 @@ const promptText = (record: Record<string, unknown>): string | undefined => {
 };
 
 /** Folds complete JSONL lines into `found`. The last occurrence of each
- * title type wins; the first cwd and first prompt win. Lines that cannot
- * hold anything still missing are skipped without parsing. */
+ * title type and of the plan file wins; the first cwd and first prompt win.
+ * Lines that cannot hold anything still missing are skipped without
+ * parsing. */
 const foldLines = (found: Found, lines: Iterable<string>): Found => {
   const next = { ...found };
   for (const line of lines) {
@@ -107,7 +134,8 @@ const foldLines = (found: Found, lines: Iterable<string>): Found => {
     const mayHoldTitle = TITLE_FIELDS.some(([type]) =>
       line.includes(`"${type}"`)
     );
-    if (!wantsCwd && !wantsPrompt && !mayHoldTitle) {
+    const mayHoldPlan = line.includes('"planFilePath"');
+    if (!wantsCwd && !wantsPrompt && !mayHoldTitle && !mayHoldPlan) {
       continue;
     }
     const record = readRecord(line);
@@ -118,6 +146,7 @@ const foldLines = (found: Found, lines: Iterable<string>): Found => {
       next.cwd = record.cwd.length <= MAX_CWD ? record.cwd : undefined;
     }
     next.firstPrompt ??= promptText(record);
+    next.planFile = planFileOf(record) ?? next.planFile;
     for (const [type, field] of TITLE_FIELDS) {
       const value = record[field];
       if (record.type === type && typeof value === "string" && value.trim()) {
@@ -133,6 +162,7 @@ const toMeta = (found: Found): TranscriptMeta => ({
   generatedTitle: found.aiTitle ?? found.summary,
   firstPrompt: found.firstPrompt,
   cwd: found.cwd,
+  ...(found.planFile === undefined ? {} : { planFile: found.planFile }),
 });
 
 /** Extracts titles, first prompt and cwd from complete JSONL lines. */

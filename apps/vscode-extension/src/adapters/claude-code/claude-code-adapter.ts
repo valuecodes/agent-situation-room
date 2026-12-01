@@ -4,18 +4,25 @@ import * as vscode from "vscode";
 import {
   attachArgs,
   isSafePrompt,
+  planRunArgs,
   runAgentsCli,
   runBackground,
+  runPlanInBackground,
 } from "~/adapters/claude-code/agents-cli";
 import {
   collectClaudeSessions,
   PROVIDER_ID,
 } from "~/adapters/claude-code/claude-code-sessions";
+import {
+  checkPlanFile,
+  hasShipFeature,
+} from "~/adapters/claude-code/plan-file";
 import { isLiveEntry } from "~/adapters/claude-code/status";
 import {
   createTranscriptReader,
   resolveConfigDir,
 } from "~/adapters/claude-code/transcripts";
+import type { TranscriptReader } from "~/adapters/claude-code/transcripts";
 import { isSamePath } from "~/core/paths";
 import type {
   AgentAdapter,
@@ -137,9 +144,116 @@ const attach = (session: AgentSession) => {
   terminal.show();
 };
 
-/** Moves one chat at a time per session, so a double click runs it once. */
-const createBackgroundActions = () => {
+type BackgroundDeps = {
+  configDir: string;
+  transcripts: TranscriptReader;
+  /** Transcript reading is allowed (`history.enabled`). */
+  readsTranscripts: () => boolean;
+};
+
+/** A plan runs from any chat with a known folder, open or not. */
+const canRunPlan = (
+  session: AgentSession,
+  deps: BackgroundDeps
+): BackgroundCheck => {
+  if (session.background === true) {
+    return { ok: false, reason: "Already a background session." };
+  }
+  if (session.projectPath === undefined) {
+    return { ok: false, reason: "The project folder is unknown." };
+  }
+  if (!deps.readsTranscripts()) {
+    return {
+      ok: false,
+      reason: "Finding the chat's plan needs transcript reading (history).",
+    };
+  }
+  return { ok: true };
+};
+
+/**
+ * Finds the chat's plan (the path plan mode recorded, never its content),
+ * checks it and `/ship-feature`, and starts a fresh background session that
+ * ships it. A launch that fails or times out is checked against
+ * `claude agents` first: it may have started anyway, and a retry would
+ * start it twice.
+ */
+const runPlan = async (session: AgentSession, deps: BackgroundDeps) => {
+  const { projectPath } = session;
+  if (projectPath === undefined) {
+    return;
+  }
+  const file = await deps.transcripts.find(session.sessionId, projectPath);
+  const meta =
+    file === undefined
+      ? undefined
+      : await deps.transcripts.meta(file, { looks: 1 });
+  if (meta?.planFile === undefined) {
+    void vscode.window.showWarningMessage(
+      "No plan found in this chat. Make one in plan mode first."
+    );
+    return;
+  }
+  const planFile = await checkPlanFile(deps.configDir, meta.planFile);
+  if (planFile === undefined) {
+    void vscode.window.showErrorMessage(
+      "The chat's plan is not a plain plan file in the Claude Code plans folder, so it was not run."
+    );
+    return;
+  }
+  if (!(await hasShipFeature(deps.configDir, projectPath))) {
+    void vscode.window.showErrorMessage(
+      "No /ship-feature command found in ~/.claude/commands or the project's .claude/commands."
+    );
+    return;
+  }
+  const name = `Ship: ${session.title}`.slice(0, 60);
+  const claudePath = readClaudePath();
+  // `startedAt` is in milliseconds; a second of slack for clock rounding.
+  const clickedAt = Date.now() - 1000;
+  const result = await runPlanInBackground(
+    claudePath,
+    projectPath,
+    planRunArgs(name, planFile)
+  );
+  if (!result.ok) {
+    const cli = await runAgentsCli(claudePath);
+    const started =
+      cli.ok &&
+      cli.entries.some(
+        (entry) =>
+          entry.kind === "background" &&
+          entry.name === name &&
+          (entry.startedAt ?? 0) >= clickedAt
+      );
+    if (!started) {
+      void vscode.window.showErrorMessage(result.error);
+      return;
+    }
+  }
+  const id =
+    result.ok && result.shortId !== undefined ? ` (${result.shortId})` : "";
+  void vscode.window.showInformationMessage(
+    `The plan is shipping in the background${id}. It is listed in the dashboard: click it to attach, and answer there when it asks.`
+  );
+};
+
+/** One action at a time per session, so a double click runs it once. */
+const createBackgroundActions = (deps: BackgroundDeps) => {
   const moving = new Set<string>();
+  const shipping = new Set<string>();
+
+  const runPlanOnce = async (session: AgentSession) => {
+    if (shipping.has(session.key)) {
+      return;
+    }
+    shipping.add(session.key);
+    try {
+      await runPlan(session, deps);
+    } finally {
+      shipping.delete(session.key);
+    }
+  };
 
   const move = async (session: AgentSession) => {
     const { projectPath } = session;
@@ -184,7 +298,13 @@ const createBackgroundActions = () => {
     }
   };
 
-  return { canMove: canMoveToBackground, move, attach };
+  return {
+    canMove: canMoveToBackground,
+    move,
+    attach,
+    canRunPlan: (session: AgentSession) => canRunPlan(session, deps),
+    runPlan: runPlanOnce,
+  };
 };
 
 /**
@@ -248,7 +368,11 @@ const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
     canOpen,
     open,
     openFolder,
-    background: createBackgroundActions(),
+    background: createBackgroundActions({
+      configDir,
+      transcripts,
+      readsTranscripts: () => settings().historyEnabled,
+    }),
   };
 };
 

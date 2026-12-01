@@ -69,6 +69,9 @@ type AgentAdapter = {
     canMove: (session: AgentSession) => BackgroundCheck;
     move: (session: AgentSession) => Promise<void>;
     attach: (session: AgentSession) => void;
+    /** Ship the chat's plan in a fresh background session. */
+    canRunPlan: (session: AgentSession) => BackgroundCheck;
+    runPlan: (session: AgentSession) => Promise<void>;
   };
   /**
    * Optional: calls `onActivity` when the provider likely changed state, so

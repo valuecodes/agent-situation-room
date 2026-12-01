@@ -20,6 +20,8 @@ type SessionRow = {
   background: boolean;
   /** Can be continued as a background session. */
   canBackground: boolean;
+  /** Its plan can be shipped in a fresh background session. */
+  canRunPlan: boolean;
   /** Completed because the user marked it (so it can be reopened). */
   manuallyCompleted: boolean;
   open: OpenAction;
@@ -54,7 +56,8 @@ type KeyedAction =
   | "snooze"
   | "unsnooze"
   | "moveToBackground"
-  | "attach";
+  | "attach"
+  | "runPlan";
 
 type ReorderMessage = {
   type: "reorder";
@@ -80,6 +83,7 @@ const KEYED_ACTIONS = new Set<string>([
   "unsnooze",
   "moveToBackground",
   "attach",
+  "runPlan",
 ]);
 const MAX_KEY_LENGTH = 200;
 
