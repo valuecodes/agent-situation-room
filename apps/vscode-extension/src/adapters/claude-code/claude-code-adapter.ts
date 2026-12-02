@@ -41,6 +41,8 @@ type AdapterHost = {
   extensionUri: vscode.Uri;
   /** This extension's global storage: holds the approvals hook script. */
   storageUri: vscode.Uri;
+  /** This extension's global state: remembers a declined approvals offer. */
+  state: vscode.Memento;
   log: (message: string) => void;
   /** Disposed when the extension deactivates. */
   subscriptions: { dispose: () => unknown }[];
@@ -361,6 +363,7 @@ const createClaudeCodeAdapter = (
     configDir,
     extensionUri: host.extensionUri,
     storageUri: host.storageUri,
+    state: host.state,
     log: host.log,
   });
   host.subscriptions.push(approvals);

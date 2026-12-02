@@ -34,6 +34,7 @@ const activate = (context: vscode.ExtensionContext) => {
     createClaudeCodeAdapter(readSettings, {
       extensionUri: context.extensionUri,
       storageUri: context.globalStorageUri,
+      state: context.globalState,
       log,
       subscriptions: context.subscriptions,
     }),
@@ -80,6 +81,10 @@ const activate = (context: vscode.ExtensionContext) => {
     onViewChange: () => {
       updateListening();
       if (dashboard.isVisible()) {
+        // Off until the user agrees: offered once, when the dashboard shows.
+        for (const adapter of adapters) {
+          void adapter.approvals?.offer();
+        }
         poller.kick();
       } else {
         poller.reschedule();

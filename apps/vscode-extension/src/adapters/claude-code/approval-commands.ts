@@ -21,7 +21,8 @@ import {
 } from "~/adapters/claude-code/hook-settings";
 import type { AgentAdapter } from "~/core/types";
 
-// Dashboard approvals, off until the user turns them on. Turning them on
+// Dashboard approvals, off until the user turns them on (offered once when
+// the dashboard first shows, or with the Turn On command). Turning them on
 // creates a signing key and copies the hook script next to it in this
 // extension's storage, then adds one PermissionRequest hook for the script to
 // Claude Code's user settings. The script copy is also the switch every
@@ -32,10 +33,15 @@ type ApprovalOptions = {
   configDir: string;
   extensionUri: vscode.Uri;
   storageUri: vscode.Uri;
+  state: vscode.Memento;
   log: (message: string) => void;
 };
 
 const TURN_ON = "Turn On";
+const NOT_NOW = "Not Now";
+const NEVER = "Don't Ask Again";
+/** Set when the user declined the offer or turned approvals off. */
+const DECLINED_KEY = "approvals.declined";
 
 const exists = async (uri: vscode.Uri) => {
   try {
@@ -217,6 +223,8 @@ const createApprovals = (options: ApprovalOptions) => {
       .then(undefined, () => undefined);
     await rm(keyPath, { force: true }).catch(() => undefined);
     await follow();
+    // Turned off on purpose: not offered again.
+    await options.state.update(DECLINED_KEY, true);
     options.log("Approvals: turned off.");
     if (removed) {
       void vscode.window.showInformationMessage("Dashboard approvals are off.");
@@ -225,6 +233,35 @@ const createApprovals = (options: ApprovalOptions) => {
       void vscode.window.showWarningMessage(
         `Dashboard approvals are off, but the hook could not be removed from ${settingsPath}: remove the PermissionRequest entry that runs ${HOOK_FILE} by hand.`
       );
+    }
+  };
+
+  let offered = false;
+  /**
+   * Offers to turn approvals on, at most once per window, until the user
+   * turns them on, declines for good, or turns them off. Turn On goes through
+   * `enable`, so the exact settings entry is still shown before it is written.
+   */
+  const offer = async () => {
+    if (
+      offered ||
+      process.platform === "win32" ||
+      options.state.get<boolean>(DECLINED_KEY) === true ||
+      (await exists(installed))
+    ) {
+      return;
+    }
+    offered = true;
+    const choice = await vscode.window.showInformationMessage(
+      "Answer Claude Code permission prompts from this dashboard? A waiting chat then gets Allow and Deny here; its own prompt stays too.",
+      TURN_ON,
+      NOT_NOW,
+      NEVER
+    );
+    if (choice === TURN_ON) {
+      await enable();
+    } else if (choice === NEVER) {
+      await options.state.update(DECLINED_KEY, true);
     }
   };
 
@@ -248,6 +285,7 @@ const createApprovals = (options: ApprovalOptions) => {
     },
     enable,
     disable,
+    offer,
   };
 
   return {

@@ -100,8 +100,10 @@ through any documented local interface.
 
 ## Dashboard approvals
 
-Off by default. Run **Agent Situation Room: Turn On Dashboard Approvals** to
-answer permission prompts from the dashboard. A row waiting on a permission
+Off until you turn it on. The first time the dashboard opens, a notification
+offers it: **Turn On**, **Not Now** (asks again in a later session) or
+**Don't Ask Again**. You can also run **Agent Situation Room: Turn On Dashboard
+Approvals** at any time. After **Turn Off**, it is not offered again. A row waiting on a permission
 prompt then shows the call (e.g. `Bash: pnpm test`) with two buttons:
 
 - **Allow…** opens a confirmation showing the call in full: the whole Bash

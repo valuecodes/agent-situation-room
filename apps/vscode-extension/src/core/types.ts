@@ -129,6 +129,8 @@ type AgentAdapter = {
     /** The user's commands to turn it on and off (each asks first). */
     enable: () => Promise<void>;
     disable: () => Promise<void>;
+    /** Offers to turn it on, once, while it is off and not declined. */
+    offer: () => Promise<void>;
   };
   /**
    * Optional: calls `onActivity` when the provider likely changed state, so
