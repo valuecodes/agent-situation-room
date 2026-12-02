@@ -144,7 +144,6 @@ describe("format helpers", () => {
         detail: "",
         complete: true,
         kind: "plan",
-        hasPlanFile: true,
       },
     });
     expect(rowMeta(plan, now, false)).toStrictEqual(["Plan approval", "2m"]);

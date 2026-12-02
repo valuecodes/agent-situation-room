@@ -50,10 +50,9 @@ const renderPlan = (row: SessionRow, approval: Approval) => {
   const approve = answerButton("Approve", "allow", row, approval);
   approve.title =
     "Approve the plan: the chat leaves plan mode in accept-edits mode";
-  actions.append(approve);
-  if (approval.hasPlanFile) {
-    actions.append(openPlanButton(row, approval));
-  }
+  // Always offered: Claude Code's own plan tab may be open even when the
+  // plan has no file the host can preview.
+  actions.append(approve, openPlanButton(row, approval));
   part.append(actions);
   return part;
 };

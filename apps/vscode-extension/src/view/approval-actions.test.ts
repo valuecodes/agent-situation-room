@@ -156,7 +156,7 @@ describe("approval actions", () => {
       pending({ kind: "plan", planFile: "/p/a.md" })
     );
     const row = rowApprovalOf(session("permission"), adapter);
-    expect(row).toMatchObject({ kind: "plan", hasPlanFile: true });
+    expect(row).toMatchObject({ kind: "plan" });
     expect(JSON.stringify(row)).not.toContain("/p/a.md");
   });
 });

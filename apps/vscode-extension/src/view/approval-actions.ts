@@ -49,7 +49,8 @@ const answerApproval = (
   }
   // An approved plan starts the work: show it in the chat.
   if (approval.kind === "plan" && adapter.canOpen(session).kind === "chat") {
-    void adapter.open(session);
+    // The plan is answered either way: a chat that fails to open is no error.
+    adapter.open(session).catch(() => undefined);
   }
   return true;
 };
@@ -85,7 +86,6 @@ const rowApprovalOf = (
         detail: approval.detail,
         complete: approval.complete,
         kind: approval.kind,
-        hasPlanFile: approval.planFile !== undefined,
       };
 };
 

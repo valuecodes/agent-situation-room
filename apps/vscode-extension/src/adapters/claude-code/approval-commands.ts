@@ -22,6 +22,7 @@ import {
 import { checkPlanFile } from "~/adapters/claude-code/plan-file";
 import {
   closePlanTabs,
+  openPlanPreview,
   revealClaudePlanTab,
 } from "~/adapters/claude-code/plan-tabs";
 import type { AgentAdapter, AgentSession } from "~/core/types";
@@ -289,7 +290,7 @@ const createApprovals = (options: ApprovalOptions) => {
     if (approval?.id !== id || approval.kind !== "plan") {
       return false;
     }
-    if (await revealClaudePlanTab(approval)) {
+    if (await revealClaudePlanTab(approval, bridge.sharesPlanTitle(id))) {
       return true;
     }
     if (approval.planFile === undefined) {
@@ -299,12 +300,7 @@ const createApprovals = (options: ApprovalOptions) => {
     if (file === undefined) {
       return false;
     }
-    const uri = vscode.Uri.file(file);
-    try {
-      await vscode.commands.executeCommand("markdown.showPreview", uri);
-    } catch {
-      await vscode.commands.executeCommand("vscode.open", uri);
-    }
+    await openPlanPreview(id, file);
     return true;
   };
 
@@ -318,11 +314,13 @@ const createApprovals = (options: ApprovalOptions) => {
     pending: (session) => bridge.pendingFor(session.sessionId),
     decide: (session, id, decision) => {
       const approval = bridge.pendingFor(session.sessionId);
+      // Asked before deciding: the answered plan leaves the list.
+      const titleShared = bridge.sharesPlanTitle(id);
       const decided = bridge.decide(session.sessionId, id, decision);
       // An approved plan's tabs are done with; Claude Code may not close its
       // own when the answer came from here.
       if (decided && decision === "allow" && approval?.kind === "plan") {
-        void closePlanTabs(approval);
+        void closePlanTabs(approval, titleShared);
       }
       return decided;
     },

@@ -56,10 +56,8 @@ type RowApproval = {
   detail: string;
   /** Shown in full: it can be allowed here, not only denied. */
   complete: boolean;
-  /** A plan approval: Approve (accept edits), Keep Planning, Open Plan. */
+  /** A plan approval: Approve (accept edits) and Open Plan. */
   kind: "tool" | "plan";
-  /** The plan has a file the host may open. */
-  hasPlanFile: boolean;
 };
 
 type RowContext = {

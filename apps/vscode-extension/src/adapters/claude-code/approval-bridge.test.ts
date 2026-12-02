@@ -54,6 +54,21 @@ const startBridge = async (
 const ask = (id: string, timeoutMs = 5000) =>
   askWindows(dir, request(id), timeoutMs, KEY);
 
+/** A plan approval prompt whose plan starts with `# heading`. */
+const askPlan = (id: string, sessionId: string, heading: string) =>
+  askWindows(
+    dir,
+    {
+      type: "request",
+      id,
+      sessionId,
+      toolName: "ExitPlanMode",
+      toolInput: { plan: `# ${heading}\nbody` },
+    },
+    5000,
+    KEY
+  );
+
 const until = async (check: () => boolean) => {
   await vi.waitFor(() => {
     expect(check()).toBe(true);
@@ -116,6 +131,26 @@ describe.skipIf(process.platform === "win32")("approval bridge", () => {
     expect(bridge.decide("s1", "r1", "allow")).toBe(true);
     expect(await answer).toBe("allow");
     expect(bridge.pendingFor("s1")).toBeUndefined();
+  });
+
+  it("tells when another waiting plan has the same tab title", async () => {
+    const bridge = await startBridge("w1");
+    const answers = [
+      askPlan("p1", "s1", "Add login"),
+      askPlan("p2", "s2", "Add login"),
+      askPlan("p3", "s3", "Other"),
+    ];
+    await until(() =>
+      ["s1", "s2", "s3"].every((id) => bridge.pendingFor(id) !== undefined)
+    );
+    expect(bridge.sharesPlanTitle("p1")).toBe(true);
+    expect(bridge.sharesPlanTitle("p3")).toBe(false);
+    expect(bridge.sharesPlanTitle("missing")).toBe(false);
+    bridge.decide("s2", "p2", "allow");
+    expect(bridge.sharesPlanTitle("p1")).toBe(false);
+    bridge.decide("s1", "p1", "allow");
+    bridge.decide("s3", "p3", "allow");
+    expect(await Promise.all(answers)).toEqual(["allow", "allow", "allow"]);
   });
 
   it("ignores an answer signed with another key", async () => {
