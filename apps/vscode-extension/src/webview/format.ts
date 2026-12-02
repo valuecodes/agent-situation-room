@@ -253,6 +253,14 @@ const readViewState = (
   };
 };
 
+/** A permission prompt's call folded on its row: more than this is long. */
+const FOLDED_LINES = 8;
+const FOLDED_CHARS = 600;
+
+/** Too long to show whole on the row: folded until the user expands it. */
+const isLongDetail = (detail: string) =>
+  detail.length > FOLDED_CHARS || detail.split("\n").length > FOLDED_LINES;
+
 export type { Filters };
 export {
   ALL,
@@ -265,6 +273,7 @@ export {
   formatTokens,
   formatUntil,
   groupRows,
+  isLongDetail,
   projectName,
   projectOptions,
   readViewState,

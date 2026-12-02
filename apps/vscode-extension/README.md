@@ -103,18 +103,24 @@ through any documented local interface.
 Off until you turn it on. The first time the dashboard opens, a notification
 offers it: **Turn On**, **Not Now** (asks again in a later session) or
 **Don't Ask Again**. You can also run **Agent Situation Room: Turn On Dashboard
-Approvals** at any time. After **Turn Off**, it is not offered again. A row waiting on a permission
-prompt then shows the call (e.g. `Bash: pnpm test`) with two buttons:
+Approvals** at any time. After **Turn Off**, it is not offered again.
 
-- **Allow…** opens a confirmation showing the call in full: the whole Bash
-  command; for a file tool, the file and the change itself (the text replaced
-  and its replacement, or the new content); or the URL or input of other
-  tools, plus every other input field (such as a timeout or an edit mode).
-  **Allow Once** allows that one call. A call too long to show (over
-  4,000 characters) can only be answered in the chat: the button says
-  **Open…** and offers to open it.
-- **Deny** denies that one call, with no dialog. Claude is told it was denied
-  from the dashboard.
+Once it is on, a row waiting on a permission prompt shows the call in full,
+right on the row: the whole Bash command; for a file tool, the file and the
+change itself (the text replaced and its replacement, or the new content); or
+the URL or input of other tools, plus every other input field (such as a
+timeout or an edit mode). Under it:
+
+- **Allow** allows that one call, with one click. A call longer than about
+  eight lines is folded; **Show all** unfolds it, and **Allow** works only
+  once it is shown whole. A call too long to show at all (over 4,000
+  characters) can only be answered in the chat.
+- **Deny** denies that one call. Claude is told it was denied from the
+  dashboard.
+
+Each click answers the very prompt it was shown for: if that prompt was
+answered in the chat or replaced meanwhile, nothing is answered and a message
+says so.
 
 The dashboard never adds a permission rule or changes the mode: there is no
 "always allow" here. Questions (`AskUserQuestion`) and plan approvals

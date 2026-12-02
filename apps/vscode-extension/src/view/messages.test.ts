@@ -3,6 +3,41 @@ import { describe, expect, it } from "vitest";
 import { parseWebviewMessage } from "~/view/messages";
 
 describe("parseWebviewMessage", () => {
+  it("accepts an answer to one named permission prompt", () => {
+    expect(
+      parseWebviewMessage({
+        type: "answerPermission",
+        key: "claude-code:a",
+        id: "p1",
+        decision: "allow",
+      })
+    ).toStrictEqual({
+      type: "answerPermission",
+      key: "claude-code:a",
+      id: "p1",
+      decision: "allow",
+    });
+    // No prompt id, an unknown decision, or the old keyed actions.
+    expect(
+      parseWebviewMessage({
+        type: "answerPermission",
+        key: "k",
+        decision: "deny",
+      })
+    ).toBeUndefined();
+    expect(
+      parseWebviewMessage({
+        type: "answerPermission",
+        key: "k",
+        id: "p1",
+        decision: "always",
+      })
+    ).toBeUndefined();
+    expect(
+      parseWebviewMessage({ type: "allowPermission", key: "k" })
+    ).toBeUndefined();
+  });
+
   it("accepts the known messages", () => {
     expect(parseWebviewMessage({ type: "ready" })).toStrictEqual({
       type: "ready",

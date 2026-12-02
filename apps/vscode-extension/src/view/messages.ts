@@ -3,7 +3,8 @@ import type { Bucket, Recap, Section } from "~/core/sections";
 import type { SessionStatus } from "~/core/types";
 
 // Messages between the extension host and the dashboard webview. The webview
-// only ever sends a session key; the host resolves it against its own list.
+// only ever sends a session key (and, to answer a permission prompt, that
+// prompt's id); the host resolves both against its own lists.
 
 type OpenAction = "chat" | "folder" | "none";
 
@@ -41,13 +42,16 @@ type SessionRow = {
   /** Context window use as of its last reply. */
   context?: RowContext;
   /** A permission prompt the dashboard can answer (conversation content,
-   * shown only). The host answers the prompt pending when it is clicked. */
+   * shown only). An answer names its `id`, so it applies only to the very
+   * prompt shown. */
   approval?: RowApproval;
 };
 
 type RowApproval = {
-  /** The tool and its main argument. */
-  line: string;
+  id: string;
+  toolName: string;
+  /** The call as shown on the row: command, file change, other input. */
+  detail: string;
   /** Shown in full: it can be allowed here, not only denied. */
   complete: boolean;
 };
@@ -82,9 +86,7 @@ type KeyedAction =
   | "unsnooze"
   | "attach"
   | "runPlan"
-  | "stopJob"
-  | "allowPermission"
-  | "denyPermission";
+  | "stopJob";
 
 type ReorderMessage = {
   type: "reorder";
@@ -93,9 +95,18 @@ type ReorderMessage = {
   place: Place;
 };
 
+/** Allow or deny the one permission prompt `id` shown on row `key`. */
+type AnswerMessage = {
+  type: "answerPermission";
+  key: string;
+  id: string;
+  decision: "allow" | "deny";
+};
+
 type WebviewMessage =
   | { type: KeyedAction; key: string }
   | ReorderMessage
+  | AnswerMessage
   | { type: "refresh" }
   | { type: "ready" };
 
@@ -111,8 +122,6 @@ const KEYED_ACTIONS = new Set<string>([
   "attach",
   "runPlan",
   "stopJob",
-  "allowPermission",
-  "denyPermission",
 ]);
 const MAX_KEY_LENGTH = 200;
 
@@ -129,14 +138,24 @@ const parseWebviewMessage = (value: unknown): WebviewMessage | undefined => {
   if (typeof value !== "object" || value === null) {
     return undefined;
   }
-  const { type, key, target, place } = value as {
+  const { type, key, target, place, id, decision } = value as {
     type?: unknown;
     key?: unknown;
     target?: unknown;
     place?: unknown;
+    id?: unknown;
+    decision?: unknown;
   };
   if (type === "refresh" || type === "ready") {
     return { type };
+  }
+  if (
+    type === "answerPermission" &&
+    isKey(key) &&
+    isKey(id) &&
+    (decision === "allow" || decision === "deny")
+  ) {
+    return { type, key, id, decision };
   }
   if (
     type === "reorder" &&

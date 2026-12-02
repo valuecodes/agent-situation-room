@@ -146,6 +146,7 @@ export type {
   AdapterSnapshot,
   AgentAdapter,
   AgentSession,
+  ApprovalDecision,
   BackgroundCheck,
   ContextUse,
   OpenCheck,

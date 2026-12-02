@@ -10,6 +10,7 @@ import {
   formatTokens,
   formatUntil,
   groupRows,
+  isLongDetail,
   projectName,
   projectOptions,
   readViewState,
@@ -38,6 +39,17 @@ const time = (date: Date) =>
   date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 describe("format helpers", () => {
+  it("folds a permission prompt's call over eight lines or 600 characters", () => {
+    expect(isLongDetail("pnpm test")).toBe(false);
+    expect(isLongDetail(Array.from({ length: 8 }, () => "x").join("\n"))).toBe(
+      false
+    );
+    expect(isLongDetail(Array.from({ length: 9 }, () => "x").join("\n"))).toBe(
+      true
+    );
+    expect(isLongDetail("x".repeat(601))).toBe(true);
+  });
+
   it("formats relative times", () => {
     const now = 10 * 86_400_000;
     expect(formatRelative(undefined, now)).toBe("no activity recorded");

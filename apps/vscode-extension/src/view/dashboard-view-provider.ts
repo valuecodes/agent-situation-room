@@ -4,7 +4,7 @@ import * as vscode from "vscode";
 import { bucketOf, recapOf, sectionOf } from "~/core/sections";
 import type { SessionStore } from "~/core/session-store";
 import type { AgentAdapter, AgentSession } from "~/core/types";
-import { approvalOf, createApprovalActions } from "~/view/approval-actions";
+import { answerApproval, approvalOf } from "~/view/approval-actions";
 import { parseWebviewMessage } from "~/view/messages";
 import type {
   DashboardState,
@@ -91,7 +91,12 @@ const toRow = (
     approval:
       approval === undefined
         ? undefined
-        : { line: approval.line, complete: approval.complete },
+        : {
+            id: approval.id,
+            toolName: approval.toolName,
+            detail: approval.detail,
+            complete: approval.complete,
+          },
   };
 };
 
@@ -163,7 +168,6 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
   const running = new Set<string>();
   /** Jobs with a Stop dialog or `claude stop` in flight. */
   const stopping = new Set<string>();
-  const approvalActions = createApprovalActions();
   /** Source chat key -> its job, until the job's own row is listed. */
   const starting = new Map<string, StartingJob>();
 
@@ -380,12 +384,13 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         options.refresh();
         return;
       }
-      case "allowPermission": {
-        await approvalActions.allow(session, adapter);
-        return;
-      }
-      case "denyPermission": {
-        approvalActions.deny(session, adapter);
+      case "answerPermission": {
+        // The row showed this very prompt; anything else is left alone.
+        if (!answerApproval(session, adapter, message.id, message.decision)) {
+          void vscode.window.showInformationMessage(
+            `The permission prompt in "${session.title}" was already answered or has changed: check the row again.`
+          );
+        }
         return;
       }
       default: {
