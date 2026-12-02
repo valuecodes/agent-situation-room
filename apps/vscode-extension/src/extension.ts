@@ -80,11 +80,14 @@ const activate = (context: vscode.ExtensionContext) => {
     adapters,
     onViewChange: () => {
       updateListening();
-      if (dashboard.isVisible()) {
-        // Off until the user agrees: offered once, when the dashboard shows.
+      // Off until the user agrees: offered once, when the dashboard first
+      // opens (it may not report itself visible yet at that moment).
+      if (dashboard.exists()) {
         for (const adapter of adapters) {
           void adapter.approvals?.offer();
         }
+      }
+      if (dashboard.isVisible()) {
         poller.kick();
       } else {
         poller.reschedule();

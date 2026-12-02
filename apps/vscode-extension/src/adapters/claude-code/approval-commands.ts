@@ -243,15 +243,23 @@ const createApprovals = (options: ApprovalOptions) => {
    * `enable`, so the exact settings entry is still shown before it is written.
    */
   const offer = async () => {
-    if (
-      offered ||
-      process.platform === "win32" ||
-      options.state.get<boolean>(DECLINED_KEY) === true ||
-      (await exists(installed))
-    ) {
+    // Set before any wait, so calls close together show one notification.
+    if (offered) {
       return;
     }
     offered = true;
+    if (process.platform === "win32") {
+      return;
+    }
+    if (options.state.get<boolean>(DECLINED_KEY) === true) {
+      options.log("Approvals: not offered (declined earlier).");
+      return;
+    }
+    if (await exists(installed)) {
+      options.log("Approvals: not offered (already on).");
+      return;
+    }
+    options.log("Approvals: offering to turn them on.");
     const choice = await vscode.window.showInformationMessage(
       "Answer Claude Code permission prompts from this dashboard? A waiting chat then gets Allow and Deny here; its own prompt stays too.",
       TURN_ON,
