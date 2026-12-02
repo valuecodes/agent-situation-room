@@ -29,6 +29,11 @@ const hookInput = {
   permission_suggestions: [{ type: "addRules", behavior: "allow" }],
 };
 
+const planInput = {
+  plan: "# Plan: Add login\n\n## Context\nUsers need to sign in.",
+  planFilePath: "/home/me/.claude/plans/soft-inventing-rabbit.md",
+};
+
 describe("approval protocol", () => {
   it("keeps the approvals folder short, under the home folder", () => {
     expect(approvalsDir("/home/me")).toBe(
@@ -67,12 +72,25 @@ describe("approval protocol", () => {
     ).toBeUndefined();
   });
 
-  it("never forwards question or plan prompts", () => {
-    for (const toolName of ["AskUserQuestion", "ExitPlanMode"]) {
-      expect(
-        requestFromHookInput({ ...hookInput, tool_name: toolName }, "r")
-      ).toBeUndefined();
-    }
+  it("never forwards question prompts", () => {
+    expect(
+      requestFromHookInput({ ...hookInput, tool_name: "AskUserQuestion" }, "r")
+    ).toBeUndefined();
+  });
+
+  it("forwards a plan approval only with its plan text", () => {
+    expect(
+      requestFromHookInput(
+        { ...hookInput, tool_name: "ExitPlanMode", tool_input: planInput },
+        "r"
+      )?.toolInput
+    ).toEqual(planInput);
+    expect(
+      requestFromHookInput(
+        { ...hookInput, tool_name: "ExitPlanMode", tool_input: {} },
+        "r"
+      )
+    ).toBeUndefined();
   });
 
   it("accepts a signed reply for its own request and a known decision", () => {
@@ -119,17 +137,41 @@ describe("approval protocol", () => {
     ).toBeUndefined();
   });
 
-  it("prints only a behavior, never input changes or permission rules", () => {
-    expect(hookOutput("allow")).toEqual({
+  it("prints only a behavior for a tool call, never input changes or rules", () => {
+    expect(hookOutput("allow", "Bash", hookInput.tool_input)).toEqual({
       hookSpecificOutput: {
         hookEventName: "PermissionRequest",
         decision: { behavior: "allow" },
       },
     });
-    const deny = JSON.stringify(hookOutput("deny"));
+    const deny = JSON.stringify(
+      hookOutput("deny", "Bash", hookInput.tool_input)
+    );
     expect(deny).toContain('"behavior":"deny"');
     expect(deny).not.toContain("updatedPermissions");
     expect(deny).not.toContain("updatedInput");
+    expect(deny).not.toContain("interrupt");
+  });
+
+  it("approves a plan with its own input unchanged, in accept-edits mode", () => {
+    expect(hookOutput("allow", "ExitPlanMode", planInput)).toEqual({
+      hookSpecificOutput: {
+        hookEventName: "PermissionRequest",
+        decision: {
+          behavior: "allow",
+          updatedInput: planInput,
+          updatedPermissions: [
+            { type: "setMode", mode: "acceptEdits", destination: "session" },
+          ],
+        },
+      },
+    });
+  });
+
+  it("denies a plan like any call: no input, rule or interrupt", () => {
+    expect(
+      hookOutput("deny", "ExitPlanMode", planInput).hookSpecificOutput.decision
+    ).toEqual(hookOutput("deny", "Bash", {}).hookSpecificOutput.decision);
   });
 
   it("reads JSON lines across chunks and skips non-JSON lines", () => {
@@ -156,6 +198,9 @@ describe("approval protocol", () => {
   });
 });
 
+const tabTitle = (plan: string) =>
+  summarizeRequest("ExitPlanMode", { plan }).planTabTitle;
+
 describe("summarizeRequest", () => {
   it("takes Claude's description out of the call, to show it first", () => {
     expect(
@@ -169,6 +214,7 @@ describe("summarizeRequest", () => {
       detail: 'touch /tmp/x\n\nOther input:\n{\n  "timeout": 5000\n}',
       complete: true,
       description: "Create an empty file",
+      kind: "tool",
     });
     expect(
       summarizeRequest("Bash", { command: "ls", description: "" })
@@ -176,6 +222,7 @@ describe("summarizeRequest", () => {
       line: "Bash: ls",
       detail: 'ls\n\nOther input:\n{\n  "description": ""\n}',
       complete: true,
+      kind: "tool",
     });
   });
 
@@ -185,6 +232,7 @@ describe("summarizeRequest", () => {
       line: "Bash: rm -rf build ls",
       detail: "rm -rf build\nls",
       complete: true,
+      kind: "tool",
     });
   });
 
@@ -205,6 +253,7 @@ describe("summarizeRequest", () => {
       line: "Edit: /repo/src/a.ts",
       detail: "/repo/src/a.ts\n\nReplace:\nconst a = 1;\n\nWith:\n",
       complete: true,
+      kind: "tool",
     });
     const multi = summarizeRequest("MultiEdit", {
       file_path: "/repo/a.ts",
@@ -270,5 +319,36 @@ describe("summarizeRequest", () => {
     const other = summarizeRequest("mcp__db__query", { sql: "select 1" });
     expect(other.detail).toContain('"sql": "select 1"');
     expect(other.complete).toBe(true);
+  });
+
+  it("sums up a plan as its title, an excerpt and its file", () => {
+    expect(summarizeRequest("ExitPlanMode", planInput)).toEqual({
+      line: "Plan: Add login",
+      detail: "Users need to sign in.",
+      complete: true,
+      description: "Add login",
+      kind: "plan",
+      planTabTitle: "Plan: Add login",
+      planFile: planInput.planFilePath,
+    });
+    const listed = summarizeRequest("ExitPlanMode", {
+      plan: "# T\n\n- one\n2. two\n> three\nfour",
+    });
+    expect(listed.detail).toBe("one two three");
+    // A plan of any length can be approved: it is read with Open Plan.
+    const long = summarizeRequest("ExitPlanMode", {
+      plan: "y".repeat(50_000),
+    });
+    expect(long.complete).toBe(true);
+    expect(long.detail.length).toBeLessThanOrEqual(300);
+    expect(long.planFile).toBeUndefined();
+  });
+
+  it("titles Claude Code's plan tab the way that extension does", () => {
+    expect(tabTitle("\n# Ship it ##\nbody")).toBe("Ship it");
+    expect(tabTitle("## Only a subheading\n# Later")).toBe("Claude’s Plan");
+    expect(tabTitle("Plain text first\n# Later")).toBe("Claude’s Plan");
+    expect(tabTitle(`# ${"x".repeat(201)}`)).toBe("Claude’s Plan");
+    expect(tabTitle("")).toBe("Claude’s Plan");
   });
 });

@@ -4,7 +4,12 @@ import * as vscode from "vscode";
 import { bucketOf, recapOf, sectionOf } from "~/core/sections";
 import type { SessionStore } from "~/core/session-store";
 import type { AgentAdapter, AgentSession } from "~/core/types";
-import { answerApproval, approvalOf } from "~/view/approval-actions";
+import {
+  answerApproval,
+  openApprovalPlan,
+  planNotOpened,
+  rowApprovalOf,
+} from "~/view/approval-actions";
 import { parseWebviewMessage } from "~/view/messages";
 import type {
   DashboardState,
@@ -62,7 +67,6 @@ const toRow = (
   const snoozedUntil =
     until !== undefined && until > marks.now ? until : undefined;
   const bucket = bucketOf(session, snoozedUntil !== undefined);
-  const approval = approvalOf(session, adapter);
   return {
     bucket,
     section: sectionOf(bucket, pinnedAt !== undefined),
@@ -88,16 +92,7 @@ const toRow = (
     statusSince: statusSinceOf(session, marks.since),
     preview: session.preview,
     context: rowContext(session.context, marks.contextWindow),
-    approval:
-      approval === undefined
-        ? undefined
-        : {
-            id: approval.id,
-            toolName: approval.toolName,
-            description: approval.description,
-            detail: approval.detail,
-            complete: approval.complete,
-          },
+    approval: rowApprovalOf(session, adapter),
   };
 };
 
@@ -391,6 +386,12 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
           void vscode.window.showInformationMessage(
             `The permission prompt in "${session.title}" was already answered or has changed: check the row again.`
           );
+        }
+        return;
+      }
+      case "openPlan": {
+        if (!(await openApprovalPlan(session, adapter, message.id))) {
+          void vscode.window.showInformationMessage(planNotOpened(session));
         }
         return;
       }

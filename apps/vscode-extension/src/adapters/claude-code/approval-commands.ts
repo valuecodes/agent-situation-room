@@ -19,7 +19,12 @@ import {
   withApprovalHook,
   withoutApprovalHook,
 } from "~/adapters/claude-code/hook-settings";
-import type { AgentAdapter } from "~/core/types";
+import { checkPlanFile } from "~/adapters/claude-code/plan-file";
+import {
+  closePlanTabs,
+  revealClaudePlanTab,
+} from "~/adapters/claude-code/plan-tabs";
+import type { AgentAdapter, AgentSession } from "~/core/types";
 
 // Dashboard approvals, off until the user turns them on (offered once when
 // the dashboard first shows, or with the Turn On command). Turning them on
@@ -177,8 +182,8 @@ const createApprovals = (options: ApprovalOptions) => {
           detail: [
             `Adds this PermissionRequest hook to ${settingsPath}:`,
             entry,
-            "Every Claude Code session on this machine runs it for each permission prompt and offers the prompt to the dashboard (questions and plan approvals stay in the chat). Claude Code still shows its own prompt, and the first answer wins.",
-            "The dashboard can only allow or deny that one call. It never adds a permission rule.",
+            "Every Claude Code session on this machine runs it for each permission prompt and plan approval and offers it to the dashboard (questions stay in the chat). Claude Code still shows its own prompt, and the first answer wins.",
+            "The dashboard can only allow or deny that one call. It never adds a permission rule. Approving a plan switches that chat to accept-edits mode, like the chat's own approve option.",
           ].join("\n\n"),
         },
         TURN_ON
@@ -261,7 +266,7 @@ const createApprovals = (options: ApprovalOptions) => {
     }
     options.log("Approvals: offering to turn them on.");
     const choice = await vscode.window.showInformationMessage(
-      "Answer Claude Code permission prompts from this dashboard? A waiting chat then gets Allow and Deny here; its own prompt stays too.",
+      "Answer Claude Code permission prompts and plan approvals from this dashboard? A waiting chat then gets Allow and Deny (or Approve for a plan) here; its own prompt stays too.",
       TURN_ON,
       NOT_NOW,
       NEVER
@@ -273,6 +278,36 @@ const createApprovals = (options: ApprovalOptions) => {
     }
   };
 
+  /**
+   * Shows the plan of the session's pending plan approval `id`, only while it
+   * is still pending: Claude Code's own plan tab when it is open (it takes
+   * comments), else a Markdown preview of the file, only from the Claude Code
+   * plans folder.
+   */
+  const openPlan = async (session: AgentSession, id: string) => {
+    const approval = bridge.pendingFor(session.sessionId);
+    if (approval?.id !== id || approval.kind !== "plan") {
+      return false;
+    }
+    if (await revealClaudePlanTab(approval)) {
+      return true;
+    }
+    if (approval.planFile === undefined) {
+      return false;
+    }
+    const file = await checkPlanFile(options.configDir, approval.planFile);
+    if (file === undefined) {
+      return false;
+    }
+    const uri = vscode.Uri.file(file);
+    try {
+      await vscode.commands.executeCommand("markdown.showPreview", uri);
+    } catch {
+      await vscode.commands.executeCommand("vscode.open", uri);
+    }
+    return true;
+  };
+
   const approvals: NonNullable<AgentAdapter["approvals"]> = {
     setListening: (listening) => {
       if (listening !== wanted) {
@@ -281,8 +316,17 @@ const createApprovals = (options: ApprovalOptions) => {
       }
     },
     pending: (session) => bridge.pendingFor(session.sessionId),
-    decide: (session, id, decision) =>
-      bridge.decide(session.sessionId, id, decision),
+    decide: (session, id, decision) => {
+      const approval = bridge.pendingFor(session.sessionId);
+      const decided = bridge.decide(session.sessionId, id, decision);
+      // An approved plan's tabs are done with; Claude Code may not close its
+      // own when the answer came from here.
+      if (decided && decision === "allow" && approval?.kind === "plan") {
+        void closePlanTabs(approval);
+      }
+      return decided;
+    },
+    openPlan,
     onChange: (listener) => {
       listeners.add(listener);
       return {

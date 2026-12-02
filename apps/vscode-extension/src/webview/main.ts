@@ -296,7 +296,7 @@ sections.addEventListener("click", (event) => {
     render();
     return;
   }
-  if (approval?.kind === "answer") {
+  if (approval?.kind === "send") {
     api.postMessage(approval.message);
     return;
   }

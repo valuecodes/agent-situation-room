@@ -38,6 +38,18 @@ describe("parseWebviewMessage", () => {
     ).toBeUndefined();
   });
 
+  it("accepts opening a plan only by row key and prompt id", () => {
+    expect(
+      parseWebviewMessage({
+        type: "openPlan",
+        key: "claude-code:a",
+        id: "p1",
+        path: "/etc/passwd",
+      })
+    ).toStrictEqual({ type: "openPlan", key: "claude-code:a", id: "p1" });
+    expect(parseWebviewMessage({ type: "openPlan", key: "k" })).toBeUndefined();
+  });
+
   it("accepts the known messages", () => {
     expect(parseWebviewMessage({ type: "ready" })).toStrictEqual({
       type: "ready",

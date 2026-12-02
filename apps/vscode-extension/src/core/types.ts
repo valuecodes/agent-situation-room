@@ -83,6 +83,13 @@ type PendingApproval = {
   complete: boolean;
   /** Claude's one-line description of the call, shown above it. */
   description?: string;
+  /** A plan approval (approve switches the chat to accept-edits mode) or a
+   * tool call. */
+  kind: "tool" | "plan";
+  /** A plan approval's plan file, as Claude Code named it (unchecked). */
+  planFile?: string;
+  /** The title Claude Code gives its own tab for this plan. */
+  planTabTitle?: string;
   receivedAt: number;
 };
 
@@ -126,6 +133,9 @@ type AgentAdapter = {
       id: string,
       decision: ApprovalDecision
     ) => boolean;
+    /** Opens the plan of pending plan approval `id` in an editor. Resolves
+     * to whether it opened. */
+    openPlan: (session: AgentSession, id: string) => Promise<boolean>;
     /** Calls `listener` when prompts arrive or go. */
     onChange: (listener: () => void) => { dispose: () => void };
     /** The user's commands to turn it on and off (each asks first). */

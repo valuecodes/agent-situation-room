@@ -7,12 +7,15 @@ import { join } from "node:path";
 // over Unix sockets in a folder only this user can open. Plain Node: shared by
 // the hook script bundle and the extension host.
 //
-// The hook only ever answers `allow` or `deny`. It never sends
-// `updatedInput` or `updatedPermissions`, so nothing here can change a
-// command or add a permission rule: the most a reply can do is answer the
-// one prompt it was sent for. A reply counts only when signed with the key
-// that turning approvals on created, so a socket that merely sits in the
-// folder cannot answer.
+// A window's reply is only `allow` or `deny`. For a tool call the hook sends
+// just that. A plan approval (`ExitPlanMode`) cannot be allowed without
+// `updatedInput`: the hook echoes back its own copy of the call's input,
+// unchanged, and switches that one session to accept-edits mode, the way the
+// chat's own approve option does. Nothing a window sends ends up in either, so
+// no reply can change a command or a plan, or add a lasting permission rule:
+// the most a reply can do is answer the one prompt it was sent for. A reply
+// counts only when signed with the key that turning approvals on created, so
+// a socket that merely sits in the folder cannot answer.
 
 type Decision = "allow" | "deny";
 
@@ -44,15 +47,24 @@ const MAX_ID_LENGTH = 100;
 const MAX_TOOL_NAME_LENGTH = 200;
 
 /**
- * Prompts the hook never forwards. They need an answer (`updatedInput`) that
- * allow or deny cannot give, and answering a question stays in the chat.
+ * Prompts the hook never forwards: a question needs an answer that allow or
+ * deny cannot give, and answering a question stays in the chat.
  */
-const NEVER_FORWARDED = new Set(["AskUserQuestion", "ExitPlanMode"]);
+const NEVER_FORWARDED = new Set(["AskUserQuestion"]);
+
+/** The plan approval prompt. */
+const PLAN_TOOL = "ExitPlanMode";
+/** The permission mode an approved plan switches its session to. */
+const MODE_AFTER_PLAN = "acceptEdits";
 
 const DENY_MESSAGE = "Denied from the Agent Situation Room dashboard.";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A plan prompt carries the plan text; without it, it is not forwarded. */
+const isPlanInput = (toolInput: unknown) =>
+  isRecord(toolInput) && typeof toolInput.plan === "string";
 
 const isShortString = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max;
@@ -69,7 +81,8 @@ const requestFromHookInput = (
   if (
     !isShortString(sessionId, MAX_ID_LENGTH) ||
     !isShortString(toolName, MAX_TOOL_NAME_LENGTH) ||
-    NEVER_FORWARDED.has(toolName)
+    NEVER_FORWARDED.has(toolName) ||
+    (toolName === PLAN_TOOL && !isPlanInput(input.tool_input))
   ) {
     return undefined;
   }
@@ -140,14 +153,39 @@ const parseReply = (
     : undefined;
 };
 
-/** What the hook prints. Only the documented `behavior` (and a deny reason). */
-const hookOutput = (decision: Decision) => ({
+/**
+ * The documented decision: `behavior` alone (and a deny reason). Approving a
+ * plan also echoes the hook's own `toolInput` unchanged and switches the
+ * session (only) to accept-edits mode. The dashboard never denies a plan.
+ */
+const decisionFor = (
+  decision: Decision,
+  toolName: string,
+  toolInput: unknown
+) => {
+  if (decision === "deny") {
+    return { behavior: "deny", message: DENY_MESSAGE };
+  }
+  return toolName === PLAN_TOOL
+    ? {
+        behavior: "allow",
+        updatedInput: toolInput,
+        updatedPermissions: [
+          { type: "setMode", mode: MODE_AFTER_PLAN, destination: "session" },
+        ],
+      }
+    : { behavior: "allow" };
+};
+
+/** What the hook prints for the prompt it read from its own stdin. */
+const hookOutput = (
+  decision: Decision,
+  toolName: string,
+  toolInput: unknown
+) => ({
   hookSpecificOutput: {
     hookEventName: "PermissionRequest",
-    decision:
-      decision === "allow"
-        ? { behavior: "allow" }
-        : { behavior: "deny", message: DENY_MESSAGE },
+    decision: decisionFor(decision, toolName, toolInput),
   },
 });
 
@@ -187,6 +225,12 @@ type ApprovalSummary = {
   complete: boolean;
   /** Claude's one-line description of the call, when the tool has one. */
   description?: string;
+  /** A plan approval rather than a tool call. */
+  kind: "tool" | "plan";
+  /** The plan's file, as Claude Code named it (checked before opening). */
+  planFile?: string;
+  /** The title Claude Code gives its own plan tab for this plan. */
+  planTabTitle?: string;
 };
 
 const MAX_DETAIL = 4000;
@@ -231,6 +275,76 @@ const summary = (
     line: `${toolName}: ${oneLine(main)}`,
     detail: complete ? detail : `${detail.slice(0, MAX_DETAIL)}…`,
     complete,
+    kind: "tool",
+  };
+};
+
+/** The plan's title: its first heading, or else its first line. */
+const planTitle = (plan: string) => {
+  const lines = plan.split("\n").map((line) => line.trim());
+  const heading = lines.find((line) => /^#+\s/.test(line));
+  const title = (heading ?? lines.find((line) => line.length > 0) ?? "")
+    .replace(/^#+\s*/, "")
+    .replace(/^Plan:\s*/i, "");
+  return title.length > 0 ? title : "(untitled)";
+};
+
+/** Claude Code's plan tab title when the plan has no usable `# heading`. */
+const DEFAULT_PLAN_TAB_TITLE = "Claude’s Plan";
+
+/**
+ * The title Claude Code's VS Code extension gives its plan tab: the plan's
+ * first line when it is a level-one heading, else its default title. Mirrors
+ * that extension's own rule, so the dashboard can find the tab.
+ */
+const claudePlanTabTitle = (plan: string) => {
+  const first = plan
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  const title = /^#(?!#)\s+(.+?)(?:\s+#+)?\s*$/.exec(first ?? "")?.[1]?.trim();
+  return title === undefined ||
+    title.length === 0 ||
+    /^#+$/.test(title) ||
+    title.length > 200
+    ? DEFAULT_PLAN_TAB_TITLE
+    : title;
+};
+
+const EXCERPT_LINES = 3;
+
+/**
+ * The plan's first few lines of text, without headings or Markdown list and
+ * quote markers: a glance at it, not the plan (that is what Open Plan is for).
+ */
+const planExcerpt = (plan: string) =>
+  oneLine(
+    plan
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !/^#+\s/.test(line))
+      .slice(0, EXCERPT_LINES)
+      .map((line) => line.replace(/^(?:[-*+>]|\d+[.)])\s+/, ""))
+      .join(" ")
+  );
+
+/**
+ * A plan approval: its title (shown first) and a short excerpt, and its file
+ * to open. Approving it does not wait for it to be shown whole: the plan is
+ * read in the chat or with Open Plan.
+ */
+const summarizePlan = (toolInput: unknown): ApprovalSummary => {
+  const plan = textField(toolInput, "plan");
+  const planFile = stringField(toolInput, "planFilePath");
+  const title = oneLine(planTitle(plan));
+  return {
+    line: `Plan: ${title}`,
+    detail: planExcerpt(plan),
+    complete: true,
+    description: title,
+    kind: "plan",
+    planTabTitle: claudePlanTabTitle(plan),
+    ...(planFile === undefined ? {} : { planFile }),
   };
 };
 
@@ -342,6 +456,9 @@ const summarizeRequest = (
   toolName: string,
   toolInput: unknown
 ): ApprovalSummary => {
+  if (toolName === PLAN_TOOL) {
+    return summarizePlan(toolInput);
+  }
   const description = stringField(toolInput, "description");
   if (description === undefined || !isRecord(toolInput)) {
     return summarizeCall(toolName, toolInput);

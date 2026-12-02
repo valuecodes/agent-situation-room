@@ -42,8 +42,8 @@ Debug with the root **Run Agent Situation Room** launch configuration (F5).
   so it is unit tested directly.
 - `src/adapters/claude-code/`: CLI parsing, status mapping, transcript lookup
   and the approvals hook, socket bridge and settings edit (plain Node,
-  tested), plus `claude-code-adapter.ts` and `approval-commands.ts` (the only
-  `vscode` parts). `permission-hook.ts` is its own bundle: no `vscode` import.
+  tested), plus `claude-code-adapter.ts`, `approval-commands.ts` and
+  `plan-tabs.ts` (the only `vscode` parts). `permission-hook.ts` is its own bundle: no `vscode` import.
 - `src/view/`: the webview view provider and the message protocol.
 - `src/webview/`: the browser-side script, with its own `tsconfig.json` (DOM,
   no Node). It may import only plain-TS modules from the host side.
@@ -68,7 +68,12 @@ Debug with the root **Run Agent Situation Room** launch configuration (F5).
    settings are added and removed only by the user's own Turn On/Turn Off
    commands, after showing the entry. It answers one prompt with `allow` or
    `deny` after the user clicks; never `updatedInput` or
-   `updatedPermissions`, and any failure means no decision. Content
+   `updatedPermissions`, and any failure means no decision. The one exception
+   is approving a plan (`ExitPlanMode`), which Claude Code cannot allow
+   without them: the hook echoes its own stdin `tool_input` unchanged and
+   sets `acceptEdits` for the session only. The dashboard never denies a
+   plan. A window sends only the decision. Questions
+   (`AskUserQuestion`) are never forwarded. Content
    is read only for titles and history (`history.enabled`, on by default),
    capped, and `stat` only when that is off.
 2. **`claudePath` and `history.enabled` are machine-scoped** and read through

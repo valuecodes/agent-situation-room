@@ -374,6 +374,21 @@ button.title:hover:not(:disabled) {
   mask-image: linear-gradient(to bottom, black 75%, transparent);
 }
 
+/* A plan approval: its title, then a few lines of it (Open Plan shows it all). */
+.approval-plan-title {
+  font-weight: 600;
+}
+
+.approval-plan-excerpt {
+  display: -webkit-box;
+  margin: 2px 0 4px;
+  overflow: hidden;
+  color: var(--vscode-descriptionForeground);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
 .approval-actions {
   display: flex;
   flex-wrap: wrap;

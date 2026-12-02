@@ -131,6 +131,29 @@ describe("format helpers", () => {
     );
   });
 
+  it("labels a plan approval as one, without the prompt detail", () => {
+    const now = 10 * 86_400_000;
+    const since = now - 2 * 60_000;
+    const plan = row({
+      status: "permission",
+      statusDetail: "permission prompt",
+      statusSince: since,
+      approval: {
+        id: "p1",
+        toolName: "ExitPlanMode",
+        detail: "",
+        complete: true,
+        kind: "plan",
+        hasPlanFile: true,
+      },
+    });
+    expect(rowMeta(plan, now, false)).toStrictEqual(["Plan approval", "2m"]);
+    expect(timeTooltip(plan, now)).toContain("Plan approval since");
+    expect(rowMeta({ ...plan, approval: undefined }, now, false)).toStrictEqual(
+      ["Permission required", "2m", "permission prompt"]
+    );
+  });
+
   it("builds the meta line without repeating the status", () => {
     const now = 10 * 86_400_000;
     const at = now - 5 * 60_000;
