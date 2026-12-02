@@ -344,8 +344,14 @@ button.title:hover:not(:disabled) {
   font-size: 0.85em;
 }
 
+/* Claude's own description of the call first, then the tool and the call. */
+.approval-description {
+  margin-bottom: 2px;
+}
+
 .approval-tool {
   color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
   font-weight: 600;
 }
 

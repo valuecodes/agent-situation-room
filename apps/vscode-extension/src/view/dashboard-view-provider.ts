@@ -94,6 +94,7 @@ const toRow = (
         : {
             id: approval.id,
             toolName: approval.toolName,
+            description: approval.description,
             detail: approval.detail,
             complete: approval.complete,
           },

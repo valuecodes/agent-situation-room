@@ -81,6 +81,8 @@ type PendingApproval = {
   detail: string;
   /** False when `detail` is cut short: then it can only be denied here. */
   complete: boolean;
+  /** Claude's one-line description of the call, shown above it. */
+  description?: string;
   receivedAt: number;
 };
 

@@ -157,6 +157,28 @@ describe("approval protocol", () => {
 });
 
 describe("summarizeRequest", () => {
+  it("takes Claude's description out of the call, to show it first", () => {
+    expect(
+      summarizeRequest("Bash", {
+        command: "touch /tmp/x",
+        description: "Create an empty\nfile",
+        timeout: 5000,
+      })
+    ).toEqual({
+      line: "Bash: touch /tmp/x",
+      detail: 'touch /tmp/x\n\nOther input:\n{\n  "timeout": 5000\n}',
+      complete: true,
+      description: "Create an empty file",
+    });
+    expect(
+      summarizeRequest("Bash", { command: "ls", description: "" })
+    ).toEqual({
+      line: "Bash: ls",
+      detail: 'ls\n\nOther input:\n{\n  "description": ""\n}',
+      complete: true,
+    });
+  });
+
   it("shows a Bash command in full", () => {
     const summary = summarizeRequest("Bash", { command: "rm -rf build\nls" });
     expect(summary).toEqual({

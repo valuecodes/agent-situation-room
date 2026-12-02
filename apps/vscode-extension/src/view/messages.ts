@@ -50,6 +50,8 @@ type SessionRow = {
 type RowApproval = {
   id: string;
   toolName: string;
+  /** Claude's one-line description of the call, shown first. */
+  description?: string;
   /** The call as shown on the row: command, file change, other input. */
   detail: string;
   /** Shown in full: it can be allowed here, not only denied. */

@@ -185,6 +185,8 @@ type ApprovalSummary = {
   detail: string;
   /** False when `detail` had to be cut: then it is answered in the chat. */
   complete: boolean;
+  /** Claude's one-line description of the call, when the tool has one. */
+  description?: string;
 };
 
 const MAX_DETAIL = 4000;
@@ -300,7 +302,7 @@ const fileChange = (
  * other tool, and in each case every other input field. Too long to show in
  * full means it can only be answered in the chat.
  */
-const summarizeRequest = (
+const summarizeCall = (
   toolName: string,
   toolInput: unknown
 ): ApprovalSummary => {
@@ -329,6 +331,26 @@ const summarizeRequest = (
     return summary(toolName, url, withOtherInput(url, toolInput, URL_FIELDS));
   }
   return summary(toolName, asJson(toolInput));
+};
+
+/**
+ * The call as `summarizeCall` shows it, with Claude's own one-line
+ * `description` of it (when the tool has one) taken out, to be shown above.
+ * The description is Claude's wording: the call itself is still shown whole.
+ */
+const summarizeRequest = (
+  toolName: string,
+  toolInput: unknown
+): ApprovalSummary => {
+  const description = stringField(toolInput, "description");
+  if (description === undefined || !isRecord(toolInput)) {
+    return summarizeCall(toolName, toolInput);
+  }
+  const { description: _shownAbove, ...call } = toolInput;
+  return {
+    ...summarizeCall(toolName, call),
+    description: oneLine(description),
+  };
 };
 
 export type { ApprovalRequest, Decision };

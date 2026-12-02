@@ -31,6 +31,9 @@ const renderApproval = (
   const long = isLongDetail(approval.detail);
   const folded = long && !expanded;
   const part = el("div", "approval");
+  if (approval.description !== undefined) {
+    part.append(el("div", "approval-description", approval.description));
+  }
   part.append(
     el("div", "approval-tool", approval.toolName),
     el(
