@@ -1,4 +1,5 @@
 import type { KeyedAction, SessionRow } from "~/view/messages";
+import { renderApproval } from "~/webview/approval";
 import { el } from "~/webview/dom";
 import {
   contextTooltip,
@@ -12,6 +13,8 @@ import {
 type RowOptions = {
   /** True when rows from several projects are listed. */
   showProject: boolean;
+  /** Prompts whose long call the user expanded (by prompt id). */
+  expandedApprovals: ReadonlySet<string>;
 };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -209,7 +212,15 @@ const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
   }
   const body = el("div", "body");
   body.append(line, meta);
-  if (row.preview !== undefined) {
+  if (row.approval !== undefined) {
+    body.append(
+      renderApproval(
+        row,
+        row.approval,
+        options.expandedApprovals.has(row.approval.id)
+      )
+    );
+  } else if (row.preview !== undefined) {
     const preview = el("div", "preview", row.preview);
     preview.title = row.preview;
     body.append(preview);

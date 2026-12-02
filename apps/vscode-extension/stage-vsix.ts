@@ -23,6 +23,7 @@ await writeFile(
 await Promise.all([
   cp("dist/extension.cjs", `${STAGE}/dist/extension.cjs`),
   cp("dist/webview.js", `${STAGE}/dist/webview.js`),
+  cp("dist/permission-hook.cjs", `${STAGE}/dist/permission-hook.cjs`),
   cp("media", `${STAGE}/media`, { recursive: true }),
   cp("README.md", `${STAGE}/README.md`),
   cp(new URL("../../LICENSE", import.meta.url), `${STAGE}/LICENSE`),

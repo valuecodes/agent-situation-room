@@ -8,6 +8,7 @@ import type {
   SessionRow,
   WebviewMessage,
 } from "~/view/messages";
+import { approvalClick, isInApproval } from "~/webview/approval";
 import { el, option } from "~/webview/dom";
 import {
   ALL,
@@ -41,6 +42,8 @@ const collapsed = new Set<Section>(saved.collapsed);
 let state: DashboardState | undefined;
 /** The row that gets focus back after the next render (Alt+Up/Down). */
 let focusKey: string | undefined;
+/** Permission prompts whose long call is shown whole (by prompt id). */
+const expandedApprovals = new Set<string>();
 
 const save = () => {
   api.setState({
@@ -163,6 +166,7 @@ const renderSections = (rows: SessionRow[], now: number) => {
         showProject:
           filters.project === ALL ||
           (filters.project === CURRENT && state?.currentProject === undefined),
+        expandedApprovals,
       };
       list.append(...group.rows.map((row) => renderRow(row, now, options)));
       details.append(summary, list);
@@ -277,13 +281,25 @@ const actionTarget = (node: EventTarget | null): HTMLElement | null => {
   if (button !== null) {
     return button.dataset.action === undefined ? null : button;
   }
-  if (globalThis.getSelection()?.isCollapsed === false) {
+  if (globalThis.getSelection()?.isCollapsed === false || isInApproval(node)) {
     return null;
   }
   return rowOf(node)?.querySelector<HTMLElement>(".title[data-action]") ?? null;
 };
 
 sections.addEventListener("click", (event) => {
+  const approval = approvalClick(event.target);
+  if (approval?.kind === "toggle") {
+    if (!expandedApprovals.delete(approval.id)) {
+      expandedApprovals.add(approval.id);
+    }
+    render();
+    return;
+  }
+  if (approval?.kind === "answer") {
+    api.postMessage(approval.message);
+    return;
+  }
   const target = actionTarget(event.target);
   const action = target?.dataset.action;
   const key = target?.dataset.key;

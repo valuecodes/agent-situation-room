@@ -335,6 +335,87 @@ button.title:hover:not(:disabled) {
   white-space: nowrap;
 }
 
+/* A permission prompt the dashboard can answer: the tool, the call in full
+   (folded to about eight lines when long), then Allow and Deny, always
+   visible. Allow is the primary button, Deny secondary. */
+.approval {
+  margin-top: 4px;
+  margin-left: 14px;
+  font-size: 0.85em;
+}
+
+/* Claude's own description of the call first, then the tool and the call. */
+.approval-description {
+  margin-bottom: 2px;
+}
+
+.approval-tool {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+.approval-detail {
+  margin: 2px 0 4px;
+  padding: 4px 6px;
+  overflow: auto;
+  color: var(--vscode-textPreformat-foreground, var(--vscode-foreground));
+  background: var(--vscode-textCodeBlock-background);
+  border-radius: 3px;
+  font-family: var(--vscode-editor-font-family);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.approval-detail.folded {
+  max-height: 9.5em;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, black 75%, transparent);
+}
+
+.approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.approval-note {
+  color: var(--vscode-descriptionForeground);
+}
+
+button.text-button {
+  flex: none;
+  padding: 1px 10px;
+}
+
+button.answer-deny {
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+
+button.answer-deny:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+button.text-button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+button.link-button {
+  padding: 1px 4px;
+  color: var(--vscode-textLink-foreground);
+  background: transparent;
+  border: none;
+}
+
+button.link-button:hover {
+  color: var(--vscode-textLink-activeForeground);
+  text-decoration: underline;
+}
+
 /* Done, Snooze and Pin: over the end of the title, shown on hover or focus,
    so showing them never moves anything. The background repeats the row's
    (a translucent hover color over the sidebar) to hide the title below. */

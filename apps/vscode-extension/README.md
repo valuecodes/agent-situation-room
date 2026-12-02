@@ -4,8 +4,10 @@ A local VS Code dashboard for your coding agent conversations. It lists every
 Claude Code conversation it can find, with its project, last activity and
 status. Click a conversation to jump back to its native Claude Code chat tab.
 
-It is a situation room, not a replacement: questions, permission prompts and
-all coding work stay in the original Claude Code chat. Claude Code is the
+It is a situation room, not a replacement: questions and all coding work stay
+in the original Claude Code chat. Permission prompts do too, unless you turn on
+[dashboard approvals](#dashboard-approvals) to answer one at a time from the
+dashboard. Claude Code is the
 first supported agent; the adapter interface (`src/core/types.ts`) leaves room
 for others later.
 
@@ -96,6 +98,62 @@ hover over or focus a conversation:
 There is no "Scheduled" count: Claude Code's scheduled tasks are not available
 through any documented local interface.
 
+## Dashboard approvals
+
+Off until you turn it on. The first time the dashboard opens, a notification
+offers it: **Turn On**, **Not Now** (asks again in a later session) or
+**Don't Ask Again**. You can also run **Agent Situation Room: Turn On Dashboard
+Approvals** at any time. After **Turn Off**, it is not offered again.
+
+Once it is on, a row waiting on a permission prompt shows the call in full,
+right on the row: the whole Bash command; for a file tool, the file and the
+change itself (the text replaced and its replacement, or the new content); or
+the URL or input of other tools, plus every other input field (such as a
+timeout or an edit mode). Under it:
+
+- **Allow** allows that one call, with one click. A call longer than about
+  eight lines is folded; **Show all** unfolds it, and **Allow** works only
+  once it is shown whole. A call too long to show at all (over 4,000
+  characters) can only be answered in the chat.
+- **Deny** denies that one call. Claude is told it was denied from the
+  dashboard.
+
+Each click answers the very prompt it was shown for: if that prompt was
+answered in the chat or replaced meanwhile, nothing is answered and a message
+says so.
+
+The dashboard never adds a permission rule or changes the mode: there is no
+"always allow" here. Questions (`AskUserQuestion`) and plan approvals
+(`ExitPlanMode`) are never offered: they stay in the chat. Claude Code still
+shows its own prompt in the chat at the same time, and the first answer wins,
+so you can answer in either place.
+
+How it works:
+
+- **Turning it on** shows the exact entry first, then adds one
+  [`PermissionRequest` hook](https://code.claude.com/docs/en/hooks) to Claude
+  Code's user settings (`~/.claude/settings.json`; `$CLAUDE_CONFIG_DIR` if
+  set). It also creates a random signing key and copies the hook script next
+  to it, in this extension's storage folder. Nothing else in the settings file
+  changes, and a change Claude Code makes to it at the same moment is kept.
+  **Turn Off Dashboard Approvals** removes the entry, the script and the key.
+- **For each permission prompt**, in every Claude Code session on this machine,
+  Claude Code runs the hook with `node`. It offers the prompt to each VS Code
+  window that shows the dashboard (or keeps it current with `pollWhenHidden`),
+  over a Unix socket in `~/.cache/agent-situation-room/approvals`. The hook
+  connects only if that folder is yours alone (no group or other access), and
+  accepts an answer only when it is signed with the key (readable only by
+  you), so a program that just listens in that folder cannot answer.
+- **It fails safe.** With no window listening, or on any error, the hook gives
+  no answer and exits at once, and the prompt stays as Claude Code shows it.
+  The hook prints only `allow` or `deny`, never changed input or permission
+  rules.
+- **A prompt answered in the chat** leaves the dashboard within about a second,
+  when the session's status moves on. Claude Code does not stop the hook then,
+  so the window closes its connection and the hook exits. A prompt still open
+  after 5 minutes can be answered only in the chat.
+- Prompts stay in memory only: they are never stored or logged.
+
 ## How it works
 
 It reads only documented Claude Code interfaces:
@@ -132,8 +190,10 @@ It reads only documented Claude Code interfaces:
 The extension stores only two things, in VS Code's extension state on this
 machine: your completion marks, and the ID, title, folder and last-seen time of
 sessions it has seen running (kept for `historyDays`). There are no network
-connections, no telemetry and no hooks, and it never reads Claude Code
-settings or credentials, or changes them.
+connections and no telemetry. It never reads Claude Code credentials. It reads
+and changes Claude Code's user settings only when you turn
+[dashboard approvals](#dashboard-approvals) on or off, and adds no hooks unless
+you do.
 
 ## Install
 
@@ -273,6 +333,11 @@ an Extension Development Host. Manual checks:
 - **`CLAUDE_CONFIG_DIR`** is read from the VS Code extension host's
   environment. If Claude Code runs with a different value, set it for VS Code
   too.
+- **Dashboard approvals** need `node` on the `PATH` Claude Code runs hooks
+  with, and Unix sockets, so they are not available on Windows. They cover
+  prompts that arrive while a window shows the dashboard: a prompt already
+  waiting when you open it is answered in the chat. Whether Claude Code runs
+  the hook for subagents and background sessions has not been tested.
 - **Remote SSH** is designed for (the extension runs on the remote host) but not
   yet tested end to end.
 - The `.vsix` is unsigned and meant for local installation only.

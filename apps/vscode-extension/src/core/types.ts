@@ -69,6 +69,25 @@ type BackgroundCheck = { ok: true } | { ok: false; reason: string };
 
 type ActivityKind = "state" | "content";
 
+/** A permission prompt the dashboard can answer once (conversation content:
+ * shown only, never stored or logged). */
+type PendingApproval = {
+  /** Names this one prompt: an answer applies to it alone. */
+  id: string;
+  toolName: string;
+  /** The tool and its main argument, for the row. */
+  line: string;
+  /** What the confirmation shows. */
+  detail: string;
+  /** False when `detail` is cut short: then it can only be denied here. */
+  complete: boolean;
+  /** Claude's one-line description of the call, shown above it. */
+  description?: string;
+  receivedAt: number;
+};
+
+type ApprovalDecision = "allow" | "deny";
+
 type AgentAdapter = {
   id: string;
   displayName: string;
@@ -94,6 +113,28 @@ type AgentAdapter = {
     jobTitle: (session: AgentSession) => string;
   };
   /**
+   * Optional, off until the user turns it on: answer a session's pending
+   * permission prompt from the dashboard, once (never a lasting rule).
+   */
+  approvals?: {
+    /** Takes prompts only while true: this window keeps statuses current. */
+    setListening: (listening: boolean) => void;
+    pending: (session: AgentSession) => PendingApproval | undefined;
+    /** Answers that one prompt. False when it is no longer pending. */
+    decide: (
+      session: AgentSession,
+      id: string,
+      decision: ApprovalDecision
+    ) => boolean;
+    /** Calls `listener` when prompts arrive or go. */
+    onChange: (listener: () => void) => { dispose: () => void };
+    /** The user's commands to turn it on and off (each asks first). */
+    enable: () => Promise<void>;
+    disable: () => Promise<void>;
+    /** Offers to turn it on, once, while it is off and not declined. */
+    offer: () => Promise<void>;
+  };
+  /**
    * Optional: calls `onActivity` when the provider likely changed state, so
    * the dashboard refreshes right away instead of waiting for the next poll.
    * `"state"` means a session's status itself moved (refresh promptly);
@@ -107,9 +148,11 @@ export type {
   AdapterSnapshot,
   AgentAdapter,
   AgentSession,
+  ApprovalDecision,
   BackgroundCheck,
   ContextUse,
   OpenCheck,
+  PendingApproval,
   RememberedSession,
   SessionStatus,
 };

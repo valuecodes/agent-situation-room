@@ -41,15 +41,18 @@ Debug with the root **Run Agent Situation Room** launch configuration (F5).
 - `src/core/`: provider-agnostic store, flags and polling. No `vscode` import,
   so it is unit tested directly.
 - `src/adapters/claude-code/`: CLI parsing, status mapping, transcript lookup
-  (plain Node, tested) and `claude-code-adapter.ts` (the only `vscode` part).
+  and the approvals hook, socket bridge and settings edit (plain Node,
+  tested), plus `claude-code-adapter.ts` and `approval-commands.ts` (the only
+  `vscode` parts). `permission-hook.ts` is its own bundle: no `vscode` import.
 - `src/view/`: the webview view provider and the message protocol.
 - `src/webview/`: the browser-side script, with its own `tsconfig.json` (DOM,
   no Node). It may import only plain-TS modules from the host side.
 
 ### Build
 
-- esbuild bundles `dist/extension.cjs` (CommonJS, `vscode` external) and
-  `dist/webview.js` (IIFE). `tsc` only typechecks.
+- esbuild bundles `dist/extension.cjs` (CommonJS, `vscode` external),
+  `dist/webview.js` (IIFE) and `dist/permission-hook.cjs` (CommonJS, run by
+  Claude Code with `node`). `tsc` only typechecks.
 - The package is `"type": "module"`, so the host bundle must keep the `.cjs`
   extension.
 
@@ -57,10 +60,15 @@ Debug with the root **Run Agent Situation Room** launch configuration (F5).
 
 ## Footguns / Gotchas
 
-1. **Compliance boundaries** - no Anthropic API, Agent SDK, credentials,
-   hooks or settings changes, and nothing that answers a permission or
-   question. Only documented Claude Code interfaces: `claude agents --json`,
-   the `vscode://anthropic.claude-code/open` URI and transcript paths. Content
+1. **Compliance boundaries** - no Anthropic API, Agent SDK or credentials,
+   and nothing that answers a question. Only documented Claude Code
+   interfaces: `claude agents --json`, the `vscode://anthropic.claude-code/open`
+   URI, transcript paths and, for dashboard approvals only, a
+   `PermissionRequest` hook. That hook and its one entry in Claude Code's user
+   settings are added and removed only by the user's own Turn On/Turn Off
+   commands, after showing the entry. It answers one prompt with `allow` or
+   `deny` after the user clicks; never `updatedInput` or
+   `updatedPermissions`, and any failure means no decision. Content
    is read only for titles and history (`history.enabled`, on by default),
    capped, and `stat` only when that is off.
 2. **`claudePath` and `history.enabled` are machine-scoped** and read through

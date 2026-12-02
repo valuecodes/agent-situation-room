@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 import { bucketOf, recapOf, sectionOf } from "~/core/sections";
 import type { SessionStore } from "~/core/session-store";
 import type { AgentAdapter, AgentSession } from "~/core/types";
+import { answerApproval, approvalOf } from "~/view/approval-actions";
 import { parseWebviewMessage } from "~/view/messages";
 import type {
   DashboardState,
@@ -41,7 +42,6 @@ type RowMarks = {
 
 const RUN_PLAN_CONFIRM = "Run in Background";
 const STOP_CONFIRM = "Stop Job";
-
 /** Only a background job that is still working or blocked can be stopped. */
 const canStop = (session: AgentSession, adapter: AgentAdapter | undefined) =>
   adapter?.background !== undefined &&
@@ -62,6 +62,7 @@ const toRow = (
   const snoozedUntil =
     until !== undefined && until > marks.now ? until : undefined;
   const bucket = bucketOf(session, snoozedUntil !== undefined);
+  const approval = approvalOf(session, adapter);
   return {
     bucket,
     section: sectionOf(bucket, pinnedAt !== undefined),
@@ -87,6 +88,16 @@ const toRow = (
     statusSince: statusSinceOf(session, marks.since),
     preview: session.preview,
     context: rowContext(session.context, marks.contextWindow),
+    approval:
+      approval === undefined
+        ? undefined
+        : {
+            id: approval.id,
+            toolName: approval.toolName,
+            description: approval.description,
+            detail: approval.detail,
+            complete: approval.complete,
+          },
   };
 };
 
@@ -372,6 +383,15 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
           stopping.delete(session.key);
         }
         options.refresh();
+        return;
+      }
+      case "answerPermission": {
+        // The row showed this very prompt; anything else is left alone.
+        if (!answerApproval(session, adapter, message.id, message.decision)) {
+          void vscode.window.showInformationMessage(
+            `The permission prompt in "${session.title}" was already answered or has changed: check the row again.`
+          );
+        }
         return;
       }
       default: {
