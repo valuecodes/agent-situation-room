@@ -1,0 +1,306 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+// The wire format between the PermissionRequest hook script (one per pending
+// prompt) and the VS Code windows that can answer it. Newline-delimited JSON
+// over Unix sockets in a folder only this user can open. Plain Node: shared by
+// the hook script bundle and the extension host.
+//
+// The hook only ever answers `allow` or `deny`. It never sends
+// `updatedInput` or `updatedPermissions`, so nothing here can change a
+// command or add a permission rule: the most a reply can do is answer the
+// one prompt it was sent for. A reply counts only when signed with the key
+// that turning approvals on created, so a socket that merely sits in the
+// folder cannot answer.
+
+type Decision = "allow" | "deny";
+
+type ApprovalRequest = {
+  type: "request";
+  /** Random per prompt: a reply must name it. */
+  id: string;
+  sessionId: string;
+  toolName: string;
+  toolInput: unknown;
+};
+
+/**
+ * Short on purpose: a Unix socket path must stay under about 104 bytes. The
+ * hook and every window derive it from the home folder alone, so a different
+ * environment (e.g. `XDG_*` values) cannot split them.
+ */
+const approvalsDir = (home: string = homedir()): string =>
+  join(home, ".cache", "agent-situation-room", "approvals");
+
+/** The signing key, next to the hook script in the extension's storage. */
+const KEY_FILE = "approval.key";
+const KEY_BYTES = 32;
+
+const MAX_SOCKET_PATH = 100;
+/** Caps one JSON line; a larger prompt is not forwarded. */
+const MAX_LINE_BYTES = 512 * 1024;
+const MAX_ID_LENGTH = 100;
+const MAX_TOOL_NAME_LENGTH = 200;
+
+/**
+ * Prompts the hook never forwards. They need an answer (`updatedInput`) that
+ * allow or deny cannot give, and answering a question stays in the chat.
+ */
+const NEVER_FORWARDED = new Set(["AskUserQuestion", "ExitPlanMode"]);
+
+const DENY_MESSAGE = "Denied from the Agent Situation Room dashboard.";
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isShortString = (value: unknown, max: number): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= max;
+
+/** The PermissionRequest hook's stdin, as a request for the windows. */
+const requestFromHookInput = (
+  input: unknown,
+  id: string
+): ApprovalRequest | undefined => {
+  if (!isRecord(input) || input.hook_event_name !== "PermissionRequest") {
+    return undefined;
+  }
+  const { session_id: sessionId, tool_name: toolName } = input;
+  if (
+    !isShortString(sessionId, MAX_ID_LENGTH) ||
+    !isShortString(toolName, MAX_TOOL_NAME_LENGTH) ||
+    NEVER_FORWARDED.has(toolName)
+  ) {
+    return undefined;
+  }
+  return {
+    type: "request",
+    id,
+    sessionId,
+    toolName,
+    toolInput: input.tool_input,
+  };
+};
+
+const parseRequest = (value: unknown): ApprovalRequest | undefined => {
+  if (!isRecord(value) || value.type !== "request") {
+    return undefined;
+  }
+  const { id, sessionId, toolName, toolInput } = value;
+  if (
+    !isShortString(id, MAX_ID_LENGTH) ||
+    !isShortString(sessionId, MAX_ID_LENGTH) ||
+    !isShortString(toolName, MAX_TOOL_NAME_LENGTH)
+  ) {
+    return undefined;
+  }
+  return { type: "request", id, sessionId, toolName, toolInput };
+};
+
+const isKey = (key: Buffer) => key.length === KEY_BYTES;
+
+const sign = (key: Buffer, id: string, decision: Decision) =>
+  createHmac("sha256", key).update(`${id}:${decision}`).digest();
+
+/** A window's signed reply, as one line. */
+const replyLine = (key: Buffer, id: string, decision: Decision) =>
+  `${JSON.stringify({
+    type: "decision",
+    id,
+    decision,
+    mac: sign(key, id, decision).toString("hex"),
+  })}\n`;
+
+/**
+ * A window's reply, accepted only for the request it answers, with a known
+ * decision and a valid signature.
+ */
+const parseReply = (
+  value: unknown,
+  id: string,
+  key: Buffer
+): Decision | undefined => {
+  if (
+    !isKey(key) ||
+    !isRecord(value) ||
+    value.type !== "decision" ||
+    value.id !== id ||
+    typeof value.mac !== "string"
+  ) {
+    return undefined;
+  }
+  const { decision } = value;
+  if (decision !== "allow" && decision !== "deny") {
+    return undefined;
+  }
+  const expected = sign(key, id, decision);
+  const given = Buffer.from(value.mac, "hex");
+  return given.length === expected.length && timingSafeEqual(given, expected)
+    ? decision
+    : undefined;
+};
+
+/** What the hook prints. Only the documented `behavior` (and a deny reason). */
+const hookOutput = (decision: Decision) => ({
+  hookSpecificOutput: {
+    hookEventName: "PermissionRequest",
+    decision:
+      decision === "allow"
+        ? { behavior: "allow" }
+        : { behavior: "deny", message: DENY_MESSAGE },
+  },
+});
+
+/** Reads newline-delimited JSON; gives up on a line over the cap. */
+const lineReader = (
+  onValue: (value: unknown) => void,
+  onOverflow: () => void
+) => {
+  let buffer = "";
+  return (chunk: Buffer | string) => {
+    buffer += chunk.toString();
+    let newline = buffer.indexOf("\n");
+    while (newline !== -1) {
+      const line = buffer.slice(0, newline);
+      buffer = buffer.slice(newline + 1);
+      try {
+        onValue(JSON.parse(line) as unknown);
+      } catch {
+        // Not JSON: ignored, like any other unexpected message.
+      }
+      newline = buffer.indexOf("\n");
+    }
+    if (buffer.length > MAX_LINE_BYTES) {
+      buffer = "";
+      onOverflow();
+    }
+  };
+};
+
+/** One line of the prompt for the dashboard, and the full text to confirm. */
+type ApprovalSummary = {
+  /** The tool and its main argument, for the row. */
+  line: string;
+  /** What the confirmation shows. */
+  detail: string;
+  /** False when `detail` had to be cut: then it is answered in the chat. */
+  complete: boolean;
+};
+
+const MAX_DETAIL = 4000;
+const MAX_LINE = 300;
+
+const oneLine = (text: string) => {
+  const flat = text.replaceAll(/\s+/g, " ").trim();
+  return flat.length > MAX_LINE ? `${flat.slice(0, MAX_LINE - 1)}…` : flat;
+};
+
+const stringField = (input: unknown, key: string): string | undefined => {
+  if (!isRecord(input)) {
+    return undefined;
+  }
+  const value = input[key];
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+};
+
+/** Like `stringField`, but an empty string counts (e.g. deleted text). */
+const textField = (input: unknown, key: string): string => {
+  const value = isRecord(input) ? input[key] : undefined;
+  return typeof value === "string" ? value : "";
+};
+
+const asJson = (value: unknown): string => {
+  try {
+    // `undefined` for a value JSON cannot hold (e.g. no input at all).
+    const json = JSON.stringify(value, null, 2) as string | undefined;
+    return json ?? "";
+  } catch {
+    return "";
+  }
+};
+
+const summary = (
+  toolName: string,
+  main: string,
+  detail: string = main
+): ApprovalSummary => {
+  const complete = detail.length <= MAX_DETAIL;
+  return {
+    line: `${toolName}: ${oneLine(main)}`,
+    detail: complete ? detail : `${detail.slice(0, MAX_DETAIL)}…`,
+    complete,
+  };
+};
+
+const editText = (edit: unknown) =>
+  `Replace:\n${textField(edit, "old_string")}\n\nWith:\n${textField(edit, "new_string")}`;
+
+/** The change a file tool makes, as the confirmation shows it. */
+const fileChange = (
+  toolName: string,
+  toolInput: unknown
+): string | undefined => {
+  switch (toolName) {
+    case "Edit": {
+      return editText(toolInput);
+    }
+    case "MultiEdit": {
+      const edits = isRecord(toolInput) ? toolInput.edits : undefined;
+      return Array.isArray(edits)
+        ? edits.map((edit) => editText(edit)).join("\n\n")
+        : undefined;
+    }
+    case "Write": {
+      return `New content:\n${textField(toolInput, "content")}`;
+    }
+    case "NotebookEdit": {
+      return `New cell source:\n${textField(toolInput, "new_source")}`;
+    }
+    default: {
+      return undefined;
+    }
+  }
+};
+
+/**
+ * Shows what the prompt decides: a Bash command in full, the file a file tool
+ * changes together with the change itself, a URL, or the whole input for any
+ * other tool. Too long to show in full means it can only be answered in the
+ * chat.
+ */
+const summarizeRequest = (
+  toolName: string,
+  toolInput: unknown
+): ApprovalSummary => {
+  const command = stringField(toolInput, "command");
+  if (toolName === "Bash" && command !== undefined) {
+    return summary(toolName, command);
+  }
+  const path =
+    stringField(toolInput, "file_path") ??
+    stringField(toolInput, "notebook_path");
+  const change = fileChange(toolName, toolInput);
+  if (path !== undefined && change !== undefined) {
+    return summary(toolName, path, `${path}\n\n${change}`);
+  }
+  const url = stringField(toolInput, "url");
+  if (url !== undefined) {
+    return summary(toolName, url);
+  }
+  return summary(toolName, asJson(toolInput));
+};
+
+export type { ApprovalRequest, Decision };
+export {
+  approvalsDir,
+  hookOutput,
+  KEY_BYTES,
+  KEY_FILE,
+  lineReader,
+  MAX_SOCKET_PATH,
+  parseReply,
+  parseRequest,
+  replyLine,
+  requestFromHookInput,
+  summarizeRequest,
+};

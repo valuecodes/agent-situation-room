@@ -30,7 +30,14 @@ const activate = (context: vscode.ExtensionContext) => {
   const log = (message: string) => {
     output.info(message);
   };
-  const adapters = [createClaudeCodeAdapter(readSettings)];
+  const adapters = [
+    createClaudeCodeAdapter(readSettings, {
+      extensionUri: context.extensionUri,
+      storageUri: context.globalStorageUri,
+      log,
+      subscriptions: context.subscriptions,
+    }),
+  ];
   const store = createSessionStore({
     adapters,
     storage: context.globalState,
@@ -55,11 +62,23 @@ const activate = (context: vscode.ExtensionContext) => {
   };
   const poller = createPoller(() => store.refresh(), pollDelay);
 
+  // Prompts are taken only by a window that keeps statuses current, so a
+  // prompt answered in the chat is let go of within about a second.
+  const updateListening = () => {
+    const listening =
+      dashboard.isVisible() ||
+      (dashboard.exists() && readSettings().pollWhenHidden);
+    for (const adapter of adapters) {
+      adapter.approvals?.setListening(listening);
+    }
+  };
+
   const dashboard = createDashboardViewProvider({
     extensionUri: context.extensionUri,
     store,
     adapters,
     onViewChange: () => {
+      updateListening();
       if (dashboard.isVisible()) {
         poller.kick();
       } else {
@@ -113,12 +132,26 @@ const activate = (context: vscode.ExtensionContext) => {
   const watchers = adapters.flatMap((adapter) =>
     adapter.watch === undefined ? [] : [adapter.watch(onActivity)]
   );
+  // A prompt arriving or going shows at once; the refresh brings its status.
+  const approvalListeners = adapters.flatMap((adapter) =>
+    adapter.approvals === undefined
+      ? []
+      : [
+          adapter.approvals.onChange(() => {
+            dashboard.update();
+            onActivity("state");
+          }),
+        ]
+  );
+  const withApprovals = () =>
+    adapters.find((adapter) => adapter.approvals !== undefined)?.approvals;
 
   context.subscriptions.push(
     output,
     { dispose: () => poller.dispose() },
     { dispose: () => storeListener.dispose() },
     ...watchers,
+    ...approvalListeners,
     noteWatcher,
     vscode.window.onDidChangeWindowState((state) => {
       if (state.focused) {
@@ -140,8 +173,21 @@ const activate = (context: vscode.ExtensionContext) => {
       );
       await adapter?.newChat?.();
     }),
+    vscode.commands.registerCommand(
+      "agentSituationRoom.enableApprovals",
+      async () => {
+        await withApprovals()?.enable();
+      }
+    ),
+    vscode.commands.registerCommand(
+      "agentSituationRoom.disableApprovals",
+      async () => {
+        await withApprovals()?.disable();
+      }
+    ),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration(SECTION)) {
+        updateListening();
         poller.kick();
       }
     }),

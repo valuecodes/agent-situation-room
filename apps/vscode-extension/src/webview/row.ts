@@ -170,6 +170,47 @@ const renderTitle = (row: SessionRow, reorderable: boolean) => {
   return title;
 };
 
+const textButton = (
+  label: string,
+  action: KeyedAction,
+  row: SessionRow,
+  tooltip: string
+) => {
+  const node = el("button", "text-button", label);
+  node.type = "button";
+  node.dataset.action = action;
+  node.dataset.key = row.key;
+  node.title = tooltip;
+  return node;
+};
+
+/**
+ * The pending permission prompt with its answers, always shown (not only on
+ * hover). Allow opens a confirmation with the call in full; a call too long
+ * to show there can only be denied here.
+ */
+const renderApproval = (
+  row: SessionRow,
+  approval: NonNullable<SessionRow["approval"]>
+) => {
+  const part = el("div", "approval");
+  const line = el("span", "approval-line", approval.line);
+  line.title = approval.line;
+  part.append(
+    line,
+    textButton(
+      approval.complete ? "Allow…" : "Open…",
+      "allowPermission",
+      row,
+      approval.complete
+        ? "Allow this one call, after a confirmation that shows it in full"
+        : "Too long to show here: answer it in the chat"
+    ),
+    textButton("Deny", "denyPermission", row, "Deny this one call")
+  );
+  return part;
+};
+
 /**
  * Two lines: the status dot and title (with the actions over its end on
  * hover), then the status, time and other details. The whole row drags to
@@ -209,7 +250,9 @@ const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
   }
   const body = el("div", "body");
   body.append(line, meta);
-  if (row.preview !== undefined) {
+  if (row.approval !== undefined) {
+    body.append(renderApproval(row, row.approval));
+  } else if (row.preview !== undefined) {
     const preview = el("div", "preview", row.preview);
     preview.title = row.preview;
     body.append(preview);

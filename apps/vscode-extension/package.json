@@ -68,6 +68,16 @@
         "category": "Agent Situation Room",
         "icon": "$(add)",
         "enablement": "workbenchState != empty"
+      },
+      {
+        "command": "agentSituationRoom.enableApprovals",
+        "title": "Turn On Dashboard Approvals",
+        "category": "Agent Situation Room"
+      },
+      {
+        "command": "agentSituationRoom.disableApprovals",
+        "title": "Turn Off Dashboard Approvals",
+        "category": "Agent Situation Room"
       }
     ],
     "menus": {

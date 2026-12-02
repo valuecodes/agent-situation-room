@@ -9,6 +9,7 @@ import {
   runStop,
   stopArgs,
 } from "~/adapters/claude-code/agents-cli";
+import { createApprovals } from "~/adapters/claude-code/approval-commands";
 import {
   collectClaudeSessions,
   PROVIDER_ID,
@@ -35,6 +36,15 @@ import type {
 import { readClaudePath } from "~/settings";
 
 type AdapterSettings = () => { historyEnabled: boolean; historyDays: number };
+
+type AdapterHost = {
+  extensionUri: vscode.Uri;
+  /** This extension's global storage: holds the approvals hook script. */
+  storageUri: vscode.Uri;
+  log: (message: string) => void;
+  /** Disposed when the extension deactivates. */
+  subscriptions: { dispose: () => unknown }[];
+};
 
 const CLAUDE_EXTENSION_ID = "anthropic.claude-code";
 const DAY_MS = 86_400_000;
@@ -341,17 +351,28 @@ const watchActivity = (
   };
 };
 
-const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
+const createClaudeCodeAdapter = (
+  settings: AdapterSettings,
+  host: AdapterHost
+): AgentAdapter => {
   const configDir = resolveConfigDir();
   const transcripts = createTranscriptReader({ configDir });
+  const approvals = createApprovals({
+    configDir,
+    extensionUri: host.extensionUri,
+    storageUri: host.storageUri,
+    log: host.log,
+  });
+  host.subscriptions.push(approvals);
   return {
     watch: (onActivity) =>
       watchActivity(configDir, onActivity, transcripts.invalidate),
     id: PROVIDER_ID,
     displayName: "Claude Code",
-    listSessions: (remembered) => {
+    listSessions: async (remembered) => {
       const { historyEnabled, historyDays } = settings();
-      return collectClaudeSessions(
+      const readStart = Date.now();
+      const snapshot = await collectClaudeSessions(
         {
           runCli: () => runAgentsCli(readClaudePath()),
           transcripts,
@@ -362,6 +383,15 @@ const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
         },
         remembered
       );
+      if (snapshot.error === undefined) {
+        const live = new Map(
+          snapshot.sessions
+            .filter((session) => session.live)
+            .map((session) => [session.sessionId, session.status])
+        );
+        approvals.prune((id) => live.get(id), readStart);
+      }
+      return snapshot;
     },
     canOpen,
     open,
@@ -372,6 +402,7 @@ const createClaudeCodeAdapter = (settings: AdapterSettings): AgentAdapter => {
       transcripts,
       readsTranscripts: () => settings().historyEnabled,
     }),
+    approvals: approvals.approvals,
   };
 };
 

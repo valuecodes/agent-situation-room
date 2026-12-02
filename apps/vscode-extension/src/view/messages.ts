@@ -40,6 +40,16 @@ type SessionRow = {
   preview?: string;
   /** Context window use as of its last reply. */
   context?: RowContext;
+  /** A permission prompt the dashboard can answer (conversation content,
+   * shown only). The host answers the prompt pending when it is clicked. */
+  approval?: RowApproval;
+};
+
+type RowApproval = {
+  /** The tool and its main argument. */
+  line: string;
+  /** Shown in full: it can be allowed here, not only denied. */
+  complete: boolean;
 };
 
 type RowContext = {
@@ -72,7 +82,9 @@ type KeyedAction =
   | "unsnooze"
   | "attach"
   | "runPlan"
-  | "stopJob";
+  | "stopJob"
+  | "allowPermission"
+  | "denyPermission";
 
 type ReorderMessage = {
   type: "reorder";
@@ -99,6 +111,8 @@ const KEYED_ACTIONS = new Set<string>([
   "attach",
   "runPlan",
   "stopJob",
+  "allowPermission",
+  "denyPermission",
 ]);
 const MAX_KEY_LENGTH = 200;
 

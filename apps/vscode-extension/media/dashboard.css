@@ -335,6 +335,37 @@ button.title:hover:not(:disabled) {
   white-space: nowrap;
 }
 
+/* A permission prompt the dashboard can answer: the call, then Allow and
+   Deny, always visible. Secondary buttons, so neither answer stands out. */
+.approval {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-top: 3px;
+  margin-left: 14px;
+  font-size: 0.85em;
+}
+
+.approval-line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--vscode-editor-font-family);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.text-button {
+  flex: none;
+  padding: 1px 8px;
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+
+button.text-button:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
 /* Done, Snooze and Pin: over the end of the title, shown on hover or focus,
    so showing them never moves anything. The background repeats the row's
    (a translucent hover color over the sidebar) to hide the title below. */

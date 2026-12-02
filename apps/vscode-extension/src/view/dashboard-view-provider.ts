@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 import { bucketOf, recapOf, sectionOf } from "~/core/sections";
 import type { SessionStore } from "~/core/session-store";
 import type { AgentAdapter, AgentSession } from "~/core/types";
+import { approvalOf, createApprovalActions } from "~/view/approval-actions";
 import { parseWebviewMessage } from "~/view/messages";
 import type {
   DashboardState,
@@ -41,7 +42,6 @@ type RowMarks = {
 
 const RUN_PLAN_CONFIRM = "Run in Background";
 const STOP_CONFIRM = "Stop Job";
-
 /** Only a background job that is still working or blocked can be stopped. */
 const canStop = (session: AgentSession, adapter: AgentAdapter | undefined) =>
   adapter?.background !== undefined &&
@@ -62,6 +62,7 @@ const toRow = (
   const snoozedUntil =
     until !== undefined && until > marks.now ? until : undefined;
   const bucket = bucketOf(session, snoozedUntil !== undefined);
+  const approval = approvalOf(session, adapter);
   return {
     bucket,
     section: sectionOf(bucket, pinnedAt !== undefined),
@@ -87,6 +88,10 @@ const toRow = (
     statusSince: statusSinceOf(session, marks.since),
     preview: session.preview,
     context: rowContext(session.context, marks.contextWindow),
+    approval:
+      approval === undefined
+        ? undefined
+        : { line: approval.line, complete: approval.complete },
   };
 };
 
@@ -158,6 +163,7 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
   const running = new Set<string>();
   /** Jobs with a Stop dialog or `claude stop` in flight. */
   const stopping = new Set<string>();
+  const approvalActions = createApprovalActions();
   /** Source chat key -> its job, until the job's own row is listed. */
   const starting = new Map<string, StartingJob>();
 
@@ -372,6 +378,14 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
           stopping.delete(session.key);
         }
         options.refresh();
+        return;
+      }
+      case "allowPermission": {
+        await approvalActions.allow(session, adapter);
+        return;
+      }
+      case "denyPermission": {
+        approvalActions.deny(session, adapter);
         return;
       }
       default: {

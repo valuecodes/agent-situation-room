@@ -1,8 +1,10 @@
 import { context } from "esbuild";
 import type { BuildOptions } from "esbuild";
 
-// Two bundles: the extension host entry (Node, CommonJS, `vscode` provided by
-// the host) and the dashboard script that runs inside the webview (browser).
+// Three bundles: the extension host entry (Node, CommonJS, `vscode` provided
+// by the host), the dashboard script that runs inside the webview (browser),
+// and the PermissionRequest hook script Claude Code runs with `node` once
+// dashboard approvals are on (Node, CommonJS, no `vscode`).
 const watch = process.argv.includes("--watch");
 
 const shared: BuildOptions = {
@@ -21,6 +23,15 @@ const builds: BuildOptions[] = [
     format: "cjs",
     target: "node20",
     external: ["vscode"],
+    tsconfig: "tsconfig.json",
+  },
+  {
+    ...shared,
+    entryPoints: ["src/adapters/claude-code/permission-hook.ts"],
+    outfile: "dist/permission-hook.cjs",
+    platform: "node",
+    format: "cjs",
+    target: "node20",
     tsconfig: "tsconfig.json",
   },
   {
