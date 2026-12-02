@@ -200,6 +200,20 @@ describe("settings file", () => {
     });
   });
 
+  it("lets two edits run at once without a shared temporary file", async () => {
+    const path = join(root, "settings.json");
+    await writeFile(path, '{"model":"opus"}');
+    const results = await Promise.all([
+      updateSettingsFile(path, add),
+      updateSettingsFile(path, add),
+    ]);
+    expect(results.every((result) => result.ok)).toBe(true);
+    const written = JSON.parse(await readFile(path, "utf8")) as unknown;
+    expect(written).toMatchObject({ model: "opus" });
+    expect(hasApprovalHook(written)).toBe(true);
+    expect(await readdir(root)).toEqual(["settings.json"]);
+  });
+
   it("keeps a change made while it was editing", async () => {
     const path = join(root, "settings.json");
     await writeFile(path, "{}");

@@ -132,6 +132,9 @@ const createApprovals = (options: ApprovalOptions) => {
   const subscriptions = [
     watcher,
     watcher.onDidCreate(onSwitch),
+    // Turning approvals off and on quickly can show up as one change: the
+    // listener then reloads the new key.
+    watcher.onDidChange(onSwitch),
     watcher.onDidDelete(onSwitch),
   ];
 

@@ -206,6 +206,32 @@ describe("summarizeRequest", () => {
     ).toBe("/repo/n.ipynb\n\nNew cell source:\nprint(1)");
   });
 
+  it("shows every input field that changes what the call does", () => {
+    expect(
+      summarizeRequest("Edit", {
+        file_path: "/repo/a.ts",
+        old_string: "a",
+        new_string: "b",
+        replace_all: true,
+      }).detail
+    ).toBe("/repo/a.ts\n\nReplace every occurrence of:\na\n\nWith:\nb");
+    const notebook = summarizeRequest("NotebookEdit", {
+      notebook_path: "/repo/n.ipynb",
+      new_source: "",
+      cell_id: "c3",
+      edit_mode: "delete",
+    }).detail;
+    expect(notebook).toContain('"cell_id": "c3"');
+    expect(notebook).toContain('"edit_mode": "delete"');
+    const bash = summarizeRequest("Bash", {
+      command: "pnpm dev",
+      run_in_background: true,
+    }).detail;
+    expect(bash).toBe(
+      'pnpm dev\n\nOther input:\n{\n  "run_in_background": true\n}'
+    );
+  });
+
   it("leaves a change too long to show to the chat", () => {
     const summary = summarizeRequest("Write", {
       file_path: "/repo/big.ts",

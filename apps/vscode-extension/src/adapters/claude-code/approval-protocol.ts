@@ -232,8 +232,40 @@ const summary = (
   };
 };
 
-const editText = (edit: unknown) =>
-  `Replace:\n${textField(edit, "old_string")}\n\nWith:\n${textField(edit, "new_string")}`;
+const editText = (edit: unknown) => {
+  const every = isRecord(edit) && edit.replace_all === true;
+  return `${every ? "Replace every occurrence of" : "Replace"}:\n${textField(edit, "old_string")}\n\nWith:\n${textField(edit, "new_string")}`;
+};
+
+/** The input fields each kind of detail shows itself. */
+const BASH_FIELDS = ["command"];
+const URL_FIELDS = ["url"];
+const FILE_TOOL_FIELDS: Record<string, string[]> = {
+  Edit: ["file_path", "old_string", "new_string", "replace_all"],
+  MultiEdit: ["file_path", "edits"],
+  Write: ["file_path", "content"],
+  NotebookEdit: ["notebook_path", "new_source"],
+};
+
+/**
+ * Adds every input field the detail does not show yet, so nothing that
+ * changes what the call does (a cell, an edit mode, a timeout) is hidden.
+ */
+const withOtherInput = (
+  detail: string,
+  toolInput: unknown,
+  shown: string[]
+) => {
+  if (!isRecord(toolInput)) {
+    return detail;
+  }
+  const rest = Object.entries(toolInput).filter(
+    ([field]) => !shown.includes(field)
+  );
+  return rest.length === 0
+    ? detail
+    : `${detail}\n\nOther input:\n${asJson(Object.fromEntries(rest))}`;
+};
 
 /** The change a file tool makes, as the confirmation shows it. */
 const fileChange = (
@@ -265,8 +297,8 @@ const fileChange = (
 /**
  * Shows what the prompt decides: a Bash command in full, the file a file tool
  * changes together with the change itself, a URL, or the whole input for any
- * other tool. Too long to show in full means it can only be answered in the
- * chat.
+ * other tool, and in each case every other input field. Too long to show in
+ * full means it can only be answered in the chat.
  */
 const summarizeRequest = (
   toolName: string,
@@ -274,18 +306,27 @@ const summarizeRequest = (
 ): ApprovalSummary => {
   const command = stringField(toolInput, "command");
   if (toolName === "Bash" && command !== undefined) {
-    return summary(toolName, command);
+    return summary(
+      toolName,
+      command,
+      withOtherInput(command, toolInput, BASH_FIELDS)
+    );
   }
   const path =
     stringField(toolInput, "file_path") ??
     stringField(toolInput, "notebook_path");
   const change = fileChange(toolName, toolInput);
-  if (path !== undefined && change !== undefined) {
-    return summary(toolName, path, `${path}\n\n${change}`);
+  const shown = FILE_TOOL_FIELDS[toolName];
+  if (path !== undefined && change !== undefined && shown !== undefined) {
+    return summary(
+      toolName,
+      path,
+      withOtherInput(`${path}\n\n${change}`, toolInput, shown)
+    );
   }
   const url = stringField(toolInput, "url");
   if (url !== undefined) {
-    return summary(toolName, url);
+    return summary(toolName, url, withOtherInput(url, toolInput, URL_FIELDS));
   }
   return summary(toolName, asJson(toolInput));
 };

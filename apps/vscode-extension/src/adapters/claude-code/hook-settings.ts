@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 
 // Adds and removes this extension's PermissionRequest hook in Claude Code's
@@ -177,7 +178,6 @@ const updateSettingsFile = async (
   path: string,
   edit: (settings: unknown) => SettingsEdit
 ): Promise<{ ok: true; changed: boolean } | { ok: false; reason: string }> => {
-  const temporary = `${path}.${HOOK_MARKER}.tmp`;
   for (let tries = 0; tries < MAX_TRIES; tries += 1) {
     const read = await readSettingsFile(path);
     if (!read.ok) {
@@ -191,18 +191,22 @@ const updateSettingsFile = async (
       (stats) => stats.mode & 0o777,
       () => 0o600
     );
-    await writeFile(
-      temporary,
-      `${JSON.stringify(result.settings, null, 2)}\n`,
-      {
-        mode,
+    // Its own name per edit: another window may be editing at the same time.
+    const temporary = `${path}.${HOOK_MARKER}.${randomUUID()}.tmp`;
+    try {
+      await writeFile(
+        temporary,
+        `${JSON.stringify(result.settings, null, 2)}\n`,
+        { mode, flag: "wx" }
+      );
+      if ((await readText(path)) === read.text) {
+        await rename(temporary, path);
+        return { ok: true, changed: true };
       }
-    );
-    if ((await readText(path)) === read.text) {
-      await rename(temporary, path);
-      return { ok: true, changed: true };
+    } finally {
+      // Gone after a rename; removed after a conflict or a failure.
+      await rm(temporary, { force: true });
     }
-    await rm(temporary, { force: true });
   }
   return {
     ok: false,

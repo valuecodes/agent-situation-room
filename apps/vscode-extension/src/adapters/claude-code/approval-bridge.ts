@@ -169,10 +169,24 @@ const createApprovalBridge = (options: BridgeOptions) => {
     return true;
   };
 
+  /**
+   * Already listening: reloads the key, which turning approvals off and on
+   * again replaces (a window may see only the script change, not both).
+   */
+  const refreshKey = async (): Promise<boolean> => {
+    const fresh = await options.readKey();
+    if (fresh === undefined) {
+      await stop();
+      return false;
+    }
+    key = fresh;
+    return true;
+  };
+
   /** Starts listening; safe to call again. Resolves to whether it listens. */
   const start = (): Promise<boolean> => {
     if (server !== undefined) {
-      return Promise.resolve(true);
+      return refreshKey();
     }
     starting ??= listen()
       .catch(() => {

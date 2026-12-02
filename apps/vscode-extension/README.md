@@ -107,7 +107,8 @@ prompt then shows the call (e.g. `Bash: pnpm test`) with two buttons:
 - **Allow…** opens a confirmation showing the call in full: the whole Bash
   command; for a file tool, the file and the change itself (the text replaced
   and its replacement, or the new content); or the URL or input of other
-  tools. **Allow Once** allows that one call. A call too long to show (over
+  tools, plus every other input field (such as a timeout or an edit mode).
+  **Allow Once** allows that one call. A call too long to show (over
   4,000 characters) can only be answered in the chat: the button says
   **Open…** and offers to open it.
 - **Deny** denies that one call, with no dialog. Claude is told it was denied

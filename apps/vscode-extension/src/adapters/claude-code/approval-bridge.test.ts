@@ -77,6 +77,25 @@ describe.skipIf(process.platform === "win32")("approval bridge", () => {
     expect((await stat(join(dir, "w1.sock"))).mode & 0o777).toBe(0o600);
   });
 
+  it("signs with a replaced key once started again", async () => {
+    let current = randomBytes(32);
+    const bridge = createApprovalBridge({
+      dir,
+      log: () => undefined,
+      onChange: () => undefined,
+      readKey: () => Promise.resolve(current),
+      socketName: "w1.sock",
+    });
+    bridges.push(bridge);
+    expect(await bridge.start()).toBe(true);
+    current = KEY;
+    expect(await bridge.start()).toBe(true);
+    const answer = ask("r1");
+    await until(() => bridge.pendingFor("s1") !== undefined);
+    bridge.decide("s1", "r1", "allow");
+    expect(await answer).toBe("allow");
+  });
+
   it("does not listen without a key", async () => {
     const bridge = createBridge("w1", { key: undefined });
     expect(await bridge.start()).toBe(false);
