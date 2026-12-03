@@ -10,6 +10,7 @@ import {
   statusLabel,
   timeTooltip,
 } from "~/webview/format";
+import { renderQuestions } from "~/webview/questions";
 
 type RowOptions = {
   /** True when rows from several projects are listed. */
@@ -224,6 +225,8 @@ const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
         options.expandedApprovals.has(row.approval.id)
       )
     );
+  } else if (row.questions !== undefined && row.questions.length > 0) {
+    body.append(renderQuestions(row.questions));
   } else if (row.preview !== undefined) {
     const preview = el("div", "preview", row.preview);
     preview.title = row.preview;

@@ -132,11 +132,15 @@ const transcriptTitle = (meta: TranscriptMeta) =>
 const transcriptDetails = (
   meta: TranscriptMeta,
   status: SessionStatus
-): Pick<AgentSession, "preview" | "context"> => {
+): Pick<AgentSession, "preview" | "questions" | "context"> => {
   const waiting = status === "permission" || status === "question";
   const preview = (waiting ? meta.pending : undefined) ?? meta.lastText;
+  // Only while it waits for an answer: a question it is no longer asking
+  // stays in the chat.
+  const questions = status === "question" ? meta.questions : undefined;
   return {
     ...(preview === undefined ? {} : { preview }),
+    ...(questions === undefined ? {} : { questions }),
     ...(meta.context === undefined ? {} : { context: meta.context }),
   };
 };

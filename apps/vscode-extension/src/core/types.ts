@@ -36,8 +36,24 @@ type AgentSession = {
    * waits on you, else its last reply. Conversation content: shown only,
    * never stored. */
   preview?: string;
+  /** The questions it asks while it waits for your answer, read only.
+   * Conversation content: shown only, never stored. */
+  questions?: PendingQuestion[];
   /** Context window use as of its last reply. */
   context?: ContextUse;
+};
+
+/** One question of a pending `AskUserQuestion`, capped for the row. */
+type PendingQuestion = {
+  /** Its short label (chip), when it has one. */
+  header?: string;
+  question: string;
+  /** More than one option can be picked. */
+  multiSelect: boolean;
+  /** The option labels shown, in order. */
+  options: string[];
+  /** Options left out of `options` by the cap. */
+  moreOptions: number;
 };
 
 type ContextUse = { tokens: number; model?: string };
@@ -75,6 +91,8 @@ type PendingApproval = {
   /** Names this one prompt: an answer applies to it alone. */
   id: string;
   toolName: string;
+  /** The subagent that asks (e.g. `general-purpose`), when not the chat. */
+  agentType?: string;
   /** The tool and its main argument, for the row. */
   line: string;
   /** What the confirmation shows. */
@@ -93,7 +111,12 @@ type PendingApproval = {
   receivedAt: number;
 };
 
-type ApprovalDecision = "allow" | "deny";
+/** `handoff` answers a plan approval whose plan went to a background job. */
+type ApprovalDecision = "allow" | "deny" | "handoff";
+
+/** How a plan run went: a job `started` now, one with its name was already
+ * `running`, or nothing runs it (`failed`). */
+type PlanRun = "started" | "running" | "failed";
 
 type AgentAdapter = {
   id: string;
@@ -109,10 +132,9 @@ type AgentAdapter = {
   /** Optional: run a chat's plan as a background session, and attach to one. */
   background?: {
     attach: (session: AgentSession) => void;
-    /** Ship the chat's plan in a fresh background session. Resolves to
-     * whether a job now runs it (started now or already running). */
+    /** Ship the chat's plan in a fresh background session. */
     canRunPlan: (session: AgentSession) => BackgroundCheck;
-    runPlan: (session: AgentSession) => Promise<boolean>;
+    runPlan: (session: AgentSession) => Promise<PlanRun>;
     /** Stops a running background session; its conversation is kept.
      * Resolves to whether it stopped. */
     stop: (session: AgentSession) => Promise<boolean>;
@@ -163,6 +185,8 @@ export type {
   ContextUse,
   OpenCheck,
   PendingApproval,
+  PendingQuestion,
+  PlanRun,
   RememberedSession,
   SessionStatus,
 };

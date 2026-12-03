@@ -71,9 +71,11 @@ Debug with the root **Run Agent Situation Room** launch configuration (F5).
    `updatedPermissions`, and any failure means no decision. The one exception
    is approving a plan (`ExitPlanMode`), which Claude Code cannot allow
    without them: the hook echoes its own stdin `tool_input` unchanged and
-   sets `acceptEdits` for the session only. The dashboard never denies a
-   plan. A window sends only the decision. Questions
-   (`AskUserQuestion`) are never forwarded. Content
+   sets `acceptEdits` for the session only. The dashboard denies a plan only
+   to hand it off, once its background `/ship-feature` job has started: a
+   fixed message plus `interrupt`, so the chat stops instead of implementing
+   it too. A window sends only the decision. Questions
+   (`AskUserQuestion`) are never forwarded: a row shows them read only. Content
    is read only for titles and history (`history.enabled`, on by default),
    capped, and `stat` only when that is off.
 2. **`claudePath` and `history.enabled` are machine-scoped** and read through

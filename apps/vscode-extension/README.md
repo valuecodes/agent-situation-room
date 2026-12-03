@@ -73,8 +73,11 @@ Claude Code's own indicator. It turns orange at 70% of the window and red at
 
 The preview line shows the pending question or tool call (e.g.
 `Bash: pnpm test`) while Claude waits on you. Otherwise it shows the last line
-Claude wrote. The preview and the gauge need `history.enabled` (see
-[Settings](#settings)).
+Claude wrote. While Claude waits for an answer to a question, the row lists
+every question instead, each with its options as small chips (up to four,
+then "+N more") and whether more than one can be picked. That is for reading
+only: you answer in the chat, and clicking the row opens it. The preview, the
+questions and the gauge need `history.enabled` (see [Settings](#settings)).
 
 The project shows only when **All projects** is selected. A conversation whose
 status is unknown shows why instead of its status (for example "Not
@@ -118,6 +121,10 @@ timeout or an edit mode). Under it:
 - **Deny** denies that one call. Claude is told it was denied from the
   dashboard.
 
+A subagent's prompt shows on its chat's row, labelled like the chat's own
+prompt (e.g. `Bash · from the general-purpose agent`). Background sessions
+(`claude --bg`) get the same Allow and Deny on their own rows.
+
 A row waiting for you to approve a plan (`ExitPlanMode`) reads **Plan
 approval** instead of **Permission required**. It shows the plan's title and its
 first few lines, with:
@@ -126,6 +133,18 @@ first few lines, with:
   accept-edits mode, like the chat's own approve option, so Claude starts
   implementing. It then closes the plan's tabs (Claude Code's own plan tab and
   any preview Open Plan opened) and opens the chat.
+- **Ship in Background** carries the plan out with `/ship-feature` instead,
+  like the row's ▶ (Run in background): after you confirm, it starts a new
+  background session that runs `/ship-feature <plan file>` in auto mode, in
+  its own worktree and branch. Once that job has started, it answers the
+  chat's plan prompt so the chat does not implement the plan too: Claude is
+  told the plan went to a background job and stops ("Rejected Claude's plan"
+  in the chat). The plan's tabs close and the chat moves to Done, with the
+  job's row in its place. If the job does not start (for example, no
+  `/ship-feature` command in `~/.claude/commands` or the project's
+  `.claude/commands`), or a job of the same name is already running, the
+  prompt is left as it was. Shown for chats that are not background sessions
+  themselves, with `history.enabled` on (it finds the plan file there).
 - **Open Plan** brings Claude Code's own plan tab to the front, where you can
   comment on the plan. When that tab is not open (for example, a chat in the
   terminal), it opens the plan file in VS Code's Markdown preview instead.
@@ -140,9 +159,10 @@ says so.
 
 The dashboard never adds a permission rule: there is no "always allow" here.
 The only mode change is an approved plan's switch to accept edits, for that
-chat only. Questions (`AskUserQuestion`) are never offered: they stay in the
-chat. Claude Code still shows its own prompt in the chat at the same time, and
-the first answer wins, so you can answer in either place.
+chat only. Questions (`AskUserQuestion`) are never offered: they are shown
+read only and answered in the chat. Claude Code still shows its own prompt in
+the chat at the same time, and the first answer wins, so you can answer in
+either place.
 
 How it works:
 
@@ -165,7 +185,9 @@ How it works:
   The hook prints only `allow` or `deny`, never changed input or permission
   rules. Approving a plan is the one exception Claude Code requires: the hook
   sends back its own copy of the plan unchanged and sets accept-edits mode for
-  that session. A window only ever sends the decision.
+  that session. Shipping a plan in the background denies it with a fixed
+  message and stops the chat (`interrupt`). A window only ever sends the
+  decision.
 - **A prompt answered in the chat** leaves the dashboard within about a second,
   when the session's status moves on. Claude Code does not stop the hook then,
   so the window closes its connection and the hook exits. A prompt still open
@@ -354,8 +376,12 @@ an Extension Development Host. Manual checks:
 - **Dashboard approvals** need `node` on the `PATH` Claude Code runs hooks
   with, and Unix sockets, so they are not available on Windows. They cover
   prompts that arrive while a window shows the dashboard: a prompt already
-  waiting when you open it is answered in the chat. Whether Claude Code runs
-  the hook for subagents and background sessions has not been tested.
+  waiting when you open it is answered in the chat. Claude Code runs the hook
+  for subagents (with the chat's session) and for background sessions too
+  (tested with 2.1.334). Claude Code waits for every `PermissionRequest` hook
+  it runs, so with another such hook installed, that hook's own answer takes
+  effect only once the dashboard has answered or stopped waiting (up to 5
+  minutes); answering in the chat is not held up.
 - **Remote SSH** is designed for (the extension runs on the remote host) but not
   yet tested end to end.
 - The `.vsix` is unsigned and meant for local installation only.

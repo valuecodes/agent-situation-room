@@ -335,6 +335,55 @@ button.title:hover:not(:disabled) {
   white-space: nowrap;
 }
 
+/* The questions a chat waits on, read only: each question, then its options
+   as small chips. They are answered in the chat. */
+.questions {
+  margin-top: 4px;
+  margin-left: 14px;
+  font-size: 0.85em;
+}
+
+.question + .question {
+  margin-top: 4px;
+}
+
+.question-text {
+  overflow-wrap: anywhere;
+}
+
+.question-header {
+  margin-right: 4px;
+  padding: 0 4px;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+  border-radius: 3px;
+  font-size: 0.9em;
+}
+
+.question-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+  margin-top: 2px;
+}
+
+.question-option {
+  max-width: 100%;
+  padding: 0 5px;
+  overflow: hidden;
+  color: var(--vscode-descriptionForeground);
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+  border-radius: 3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.question-note {
+  color: var(--vscode-descriptionForeground);
+  font-style: italic;
+}
+
 /* A permission prompt the dashboard can answer: the tool, the call in full
    (folded to about eight lines when long), then Allow and Deny, always
    visible. Allow is the primary button, Deny secondary. */

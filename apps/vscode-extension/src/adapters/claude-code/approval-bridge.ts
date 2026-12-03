@@ -117,6 +117,9 @@ const createApprovalBridge = (options: BridgeOptions) => {
             id,
             sessionId: request.sessionId,
             toolName: request.toolName,
+            ...(request.agentType === undefined
+              ? {}
+              : { agentType: request.agentType }),
             ...summarizeRequest(request.toolName, request.toolInput),
             receivedAt: Date.now(),
             socket,

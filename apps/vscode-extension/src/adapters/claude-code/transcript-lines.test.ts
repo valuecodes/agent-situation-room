@@ -202,6 +202,89 @@ describe("extractMeta", () => {
       ).toBe("Bash: ls");
     });
 
+    it("keeps every question of a pending AskUserQuestion, capped", () => {
+      const questions = extractMeta(
+        lines(
+          assistant([
+            tool("AskUserQuestion", {
+              questions: [
+                {
+                  question: "Which layout?",
+                  header: "Layout",
+                  multiSelect: false,
+                  options: [
+                    { label: "Grid", description: "ignored" },
+                    { label: "List" },
+                  ],
+                },
+                {
+                  question: "Which   extras?",
+                  multiSelect: true,
+                  options: ["A", "B", "C", "D", "E", "F", { nolabel: 1 }],
+                },
+                { header: "No text" },
+                { question: "Q3" },
+                { question: "Q4" },
+                { question: "Q5" },
+              ],
+            }),
+          ])
+        )
+      ).questions;
+      expect(questions).toStrictEqual([
+        {
+          header: "Layout",
+          question: "Which layout?",
+          multiSelect: false,
+          options: ["Grid", "List"],
+          moreOptions: 0,
+        },
+        {
+          question: "Which extras?",
+          multiSelect: true,
+          options: ["A", "B", "C", "D"],
+          moreOptions: 2,
+        },
+        // The cap counts the question without text; Q5 is past it.
+        { question: "Q3", multiSelect: false, options: [], moreOptions: 0 },
+      ]);
+    });
+
+    it("has no questions for other tools or a question with no text", () => {
+      expect(
+        extractMeta(lines(assistant([tool("Bash", { command: "ls" })])))
+          .questions
+      ).toBeUndefined();
+      expect(
+        extractMeta(
+          lines(
+            assistant([
+              tool("AskUserQuestion", { questions: [{ header: "H" }] }),
+            ])
+          )
+        ).questions
+      ).toBeUndefined();
+    });
+
+    it("settles pending questions like any pending call", () => {
+      const ask = assistant([
+        tool("AskUserQuestion", { questions: [{ question: "Which?" }] }),
+      ]);
+      expect(extractMeta(lines(ask)).questions).toHaveLength(1);
+      expect(
+        extractMeta(
+          lines(ask, user([{ type: "tool_result", content: "answered" }]))
+        ).questions
+      ).toBeUndefined();
+      expect(
+        extractMeta(lines(ask, assistant([text("Thanks")]))).questions
+      ).toBeUndefined();
+      expect(
+        extractMeta(lines(ask, assistant([tool("Bash", { command: "ls" })])))
+          .questions
+      ).toBeUndefined();
+    });
+
     it("settles a pending call across incremental reads", () => {
       const first = foldLines(
         {},

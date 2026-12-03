@@ -25,6 +25,20 @@ describe("transcriptDetails", () => {
     );
   });
 
+  it("passes the pending questions on only while a question waits", () => {
+    const asking = {
+      pending: "Which?",
+      questions: [
+        { question: "Which?", multiSelect: false, options: [], moreOptions: 0 },
+      ],
+    };
+    expect(transcriptDetails(asking, "question").questions).toStrictEqual(
+      asking.questions
+    );
+    expect(transcriptDetails(asking, "permission").questions).toBeUndefined();
+    expect(transcriptDetails(asking, "idle").questions).toBeUndefined();
+  });
+
   it("adds nothing a transcript does not offer", () => {
     expect(transcriptDetails({}, "permission")).toStrictEqual({});
   });
