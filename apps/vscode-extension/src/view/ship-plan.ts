@@ -56,13 +56,17 @@ const shipPlan = async (
   ) {
     return;
   }
-  const stillPending = () => {
-    if (handoffId === undefined) {
-      return true;
-    }
+  /** The session while it still shows plan approval `handoffId`. */
+  const pendingSession = () => {
     const current = store.find(session.key);
-    return current !== undefined && isPendingPlan(current, adapter, handoffId);
+    return current !== undefined &&
+      handoffId !== undefined &&
+      isPendingPlan(current, adapter, handoffId)
+      ? current
+      : undefined;
   };
+  const stillPending = () =>
+    handoffId === undefined || pendingSession() !== undefined;
   if (!stillPending()) {
     void vscode.window.showInformationMessage(planAnswered(session));
     return;
@@ -91,6 +95,9 @@ const shipPlan = async (
     }
     return;
   }
+  // Taken before marking it done: a done chat no longer reads as waiting on
+  // the prompt, but the prompt itself still is.
+  const waiting = pendingSession();
   // At once, before the launch: a starting row takes the chat's place (the
   // chat goes to Done; Reopen brings it back). Undone on failure.
   starting.set(session.key, {
@@ -105,17 +112,18 @@ const shipPlan = async (
     run = await background.runPlan(session);
   } finally {
     running.delete(session.key);
-    if (run === "failed") {
+    // Only a job started now takes over this prompt's plan: one already
+    // running under the same name may be another chat's, so the chat and
+    // its prompt stay as they were.
+    if (run === "failed" || (handoffId !== undefined && run !== "started")) {
       starting.delete(session.key);
       await store.reopen(session.key);
     }
   }
-  // Only a job started now takes over this prompt's plan: one already
-  // running under the same name may be another chat's.
   if (
     handoffId !== undefined &&
     run === "started" &&
-    !handOffPlan(store.find(session.key) ?? session, adapter, handoffId)
+    (waiting === undefined || !handOffPlan(waiting, adapter, handoffId))
   ) {
     void vscode.window.showInformationMessage(
       `The job started, but the plan prompt in "${session.title}" was already answered: check the chat.`
