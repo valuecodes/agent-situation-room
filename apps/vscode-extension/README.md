@@ -5,9 +5,9 @@ Claude Code conversation it can find, with its project, last activity and
 status. Click a conversation to jump back to its native Claude Code chat tab.
 
 It is a situation room, not a replacement: questions and all coding work stay
-in the original Claude Code chat. Permission prompts do too, unless you turn on
-[dashboard approvals](#dashboard-approvals) to answer one at a time from the
-dashboard. Claude Code is the
+in the original Claude Code chat. Permission prompts and plan approvals do too,
+unless you turn on [dashboard approvals](#dashboard-approvals) to answer one at
+a time from the dashboard. Claude Code is the
 first supported agent; the adapter interface (`src/core/types.ts`) leaves room
 for others later.
 
@@ -118,15 +118,31 @@ timeout or an edit mode). Under it:
 - **Deny** denies that one call. Claude is told it was denied from the
   dashboard.
 
+A row waiting for you to approve a plan (`ExitPlanMode`) reads **Plan
+approval** instead of **Permission required**. It shows the plan's title and its
+first few lines, with:
+
+- **Approve** approves the plan with one click and switches that chat to
+  accept-edits mode, like the chat's own approve option, so Claude starts
+  implementing. It then closes the plan's tabs (Claude Code's own plan tab and
+  any preview Open Plan opened) and opens the chat.
+- **Open Plan** brings Claude Code's own plan tab to the front, where you can
+  comment on the plan. When that tab is not open (for example, a chat in the
+  terminal), it opens the plan file in VS Code's Markdown preview instead.
+
+Claude Code's plan tab is found by its title (the plan's `# heading`). When two
+waiting plans share a title, the dashboard leaves both tabs alone. To not
+approve a plan, or to give feedback, answer it in the chat.
+
 Each click answers the very prompt it was shown for: if that prompt was
 answered in the chat or replaced meanwhile, nothing is answered and a message
 says so.
 
-The dashboard never adds a permission rule or changes the mode: there is no
-"always allow" here. Questions (`AskUserQuestion`) and plan approvals
-(`ExitPlanMode`) are never offered: they stay in the chat. Claude Code still
-shows its own prompt in the chat at the same time, and the first answer wins,
-so you can answer in either place.
+The dashboard never adds a permission rule: there is no "always allow" here.
+The only mode change is an approved plan's switch to accept edits, for that
+chat only. Questions (`AskUserQuestion`) are never offered: they stay in the
+chat. Claude Code still shows its own prompt in the chat at the same time, and
+the first answer wins, so you can answer in either place.
 
 How it works:
 
@@ -147,7 +163,9 @@ How it works:
 - **It fails safe.** With no window listening, or on any error, the hook gives
   no answer and exits at once, and the prompt stays as Claude Code shows it.
   The hook prints only `allow` or `deny`, never changed input or permission
-  rules.
+  rules. Approving a plan is the one exception Claude Code requires: the hook
+  sends back its own copy of the plan unchanged and sets accept-edits mode for
+  that session. A window only ever sends the decision.
 - **A prompt answered in the chat** leaves the dashboard within about a second,
   when the session's status moves on. Claude Code does not stop the hook then,
   so the window closes its connection and the hook exits. A prompt still open

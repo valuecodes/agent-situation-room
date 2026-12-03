@@ -243,6 +243,27 @@ const createApprovalBridge = (options: BridgeOptions) => {
     return approval;
   };
 
+  /**
+   * Another pending plan has the same Claude Code tab title as plan `id`, so
+   * that tab cannot be told apart by title.
+   */
+  const sharesPlanTitle = (id: string): boolean => {
+    const title = pending.get(id)?.planTabTitle;
+    if (title === undefined) {
+      return false;
+    }
+    for (const entry of pending.values()) {
+      if (
+        entry.id !== id &&
+        entry.kind === "plan" &&
+        entry.planTabTitle === title
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   /** Answers one prompt of the session. False when it is no longer pending. */
   const decide = (sessionId: string, id: string, decision: Decision) => {
     const entry = pending.get(id);
@@ -287,7 +308,7 @@ const createApprovalBridge = (options: BridgeOptions) => {
     }
   };
 
-  return { start, stop, pendingFor, decide, prune };
+  return { start, stop, pendingFor, sharesPlanTitle, decide, prune };
 };
 
 type ApprovalBridge = ReturnType<typeof createApprovalBridge>;

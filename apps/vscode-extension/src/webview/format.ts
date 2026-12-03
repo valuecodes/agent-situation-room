@@ -17,6 +17,16 @@ const STATUS_LABELS: Record<SessionStatus, string> = {
   completed: "Done",
 };
 
+const PLAN_LABEL = "Plan approval";
+
+/** Waits for its plan to be approved (known from the dashboard's approval). */
+const isPlanWait = (row: SessionRow) =>
+  row.status === "permission" && row.approval?.kind === "plan";
+
+/** The row's status as shown: a plan wait reads as one. */
+const statusLabel = (row: SessionRow) =>
+  isPlanWait(row) ? PLAN_LABEL : STATUS_LABELS[row.status];
+
 type SectionInfo = {
   section: Section;
   label: string;
@@ -88,7 +98,7 @@ const timeTooltip = (row: SessionRow, now: number): string => {
   const activity = `Last activity ${formatRelative(row.lastActivity, now)}`;
   return row.statusSince === undefined
     ? activity
-    : `${STATUS_LABELS[row.status]} since ${clockTime(row.statusSince)}\n${activity}`;
+    : `${statusLabel(row)} since ${clockTime(row.statusSince)}\n${activity}`;
 };
 
 /** Token counts the way Claude Code shows them: "850", "96k", "1.2M". */
@@ -155,10 +165,11 @@ const rowMeta = (
 ): string[] => {
   const detailIsStatus =
     row.status === "unknown" && row.statusDetail !== undefined;
+  const plan = isPlanWait(row);
   const parts = [
     detailIsStatus
       ? (row.statusDetail ?? STATUS_LABELS.unknown)
-      : STATUS_LABELS[row.status],
+      : statusLabel(row),
     row.statusSince === undefined
       ? formatRelative(row.lastActivity, now)
       : formatDuration(row.statusSince, now),
@@ -169,7 +180,8 @@ const rowMeta = (
   if (row.snoozedUntil !== undefined) {
     parts.push(`Snoozed ${formatUntil(row.snoozedUntil, now)}`);
   }
-  if (row.statusDetail !== undefined && !detailIsStatus) {
+  // A plan wait's "permission prompt" detail would only repeat the label.
+  if (row.statusDetail !== undefined && !detailIsStatus && !plan) {
     parts.push(row.statusDetail);
   }
   if (row.open === "none" && row.openReason !== undefined) {
@@ -279,5 +291,6 @@ export {
   readViewState,
   rowMeta,
   STATUS_LABELS,
+  statusLabel,
   timeTooltip,
 };

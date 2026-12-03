@@ -41,7 +41,7 @@ const main = async () => {
   if (raw === undefined) {
     return;
   }
-  // Question and plan prompts are never forwarded (see NEVER_FORWARDED).
+  // Question prompts are never forwarded (see NEVER_FORWARDED).
   const request = requestFromHookInput(JSON.parse(raw), randomUUID());
   if (request === undefined) {
     return;
@@ -54,7 +54,11 @@ const main = async () => {
   }
   const decision = await askWindows(approvalsDir(), request, HOOK_WAIT_MS, key);
   if (decision !== undefined) {
-    process.stdout.write(JSON.stringify(hookOutput(decision)));
+    // A plan approval echoes this hook's own copy of the input, never a
+    // window's: the window sent only the decision.
+    process.stdout.write(
+      JSON.stringify(hookOutput(decision, request.toolName, request.toolInput))
+    );
   }
 };
 

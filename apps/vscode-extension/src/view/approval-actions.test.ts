@@ -6,7 +6,12 @@ import type {
   ApprovalDecision,
   PendingApproval,
 } from "~/core/types";
-import { answerApproval, approvalOf } from "~/view/approval-actions";
+import {
+  answerApproval,
+  approvalOf,
+  openApprovalPlan,
+  rowApprovalOf,
+} from "~/view/approval-actions";
 
 const session = (status: AgentSession["status"]): AgentSession => ({
   key: "claude-code:s1",
@@ -25,6 +30,7 @@ const pending = (
   line: "Bash: ls",
   detail: "ls",
   complete: true,
+  kind: "tool",
   receivedAt: 0,
   ...overrides,
 });
@@ -32,7 +38,14 @@ const pending = (
 /** An adapter with one pending prompt; records what it was asked to decide. */
 const adapterWith = (approval: PendingApproval | undefined) => {
   const decided: [string, ApprovalDecision][] = [];
+  const opened: string[] = [];
+  const chats: string[] = [];
   const adapter = {
+    canOpen: () => ({ kind: "chat" }),
+    open: (target: AgentSession) => {
+      chats.push(target.key);
+      return Promise.resolve();
+    },
     approvals: {
       pending: () => approval,
       decide: (
@@ -43,9 +56,13 @@ const adapterWith = (approval: PendingApproval | undefined) => {
         decided.push([id, decision]);
         return true;
       },
+      openPlan: (_session: AgentSession, id: string) => {
+        opened.push(id);
+        return Promise.resolve(true);
+      },
     },
   } as unknown as AgentAdapter;
-  return { adapter, decided };
+  return { adapter, decided, opened, chats };
 };
 
 describe("approval actions", () => {
@@ -93,5 +110,53 @@ describe("approval actions", () => {
       true
     );
     expect(decided).toEqual([["p1", "deny"]]);
+  });
+
+  it("approves a plan and opens its chat, but never denies one", () => {
+    const { adapter, decided, chats } = adapterWith(pending({ kind: "plan" }));
+    expect(answerApproval(session("permission"), adapter, "p1", "deny")).toBe(
+      false
+    );
+    expect(chats).toEqual([]);
+    expect(answerApproval(session("permission"), adapter, "p1", "allow")).toBe(
+      true
+    );
+    expect(decided).toEqual([["p1", "allow"]]);
+    expect(chats).toEqual(["claude-code:s1"]);
+  });
+
+  it("does not open the chat for an allowed tool call", () => {
+    const { adapter, chats } = adapterWith(pending());
+    answerApproval(session("permission"), adapter, "p1", "allow");
+    expect(chats).toEqual([]);
+  });
+
+  it("opens only the plan of the plan approval still shown", async () => {
+    const plan = adapterWith(pending({ kind: "plan", planFile: "/p/a.md" }));
+    expect(
+      await openApprovalPlan(session("permission"), plan.adapter, "p1")
+    ).toBe(true);
+    expect(
+      await openApprovalPlan(session("permission"), plan.adapter, "p2")
+    ).toBe(false);
+    expect(
+      await openApprovalPlan(session("in-progress"), plan.adapter, "p1")
+    ).toBe(false);
+    expect(plan.opened).toEqual(["p1"]);
+
+    const tool = adapterWith(pending());
+    expect(
+      await openApprovalPlan(session("permission"), tool.adapter, "p1")
+    ).toBe(false);
+    expect(tool.opened).toEqual([]);
+  });
+
+  it("gives the row the plan kind, but never the plan file's path", () => {
+    const { adapter } = adapterWith(
+      pending({ kind: "plan", planFile: "/p/a.md" })
+    );
+    const row = rowApprovalOf(session("permission"), adapter);
+    expect(row).toMatchObject({ kind: "plan" });
+    expect(JSON.stringify(row)).not.toContain("/p/a.md");
   });
 });

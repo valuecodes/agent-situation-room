@@ -7,6 +7,7 @@ import {
   formatTokens,
   rowMeta,
   STATUS_LABELS,
+  statusLabel,
   timeTooltip,
 } from "~/webview/format";
 
@@ -199,7 +200,10 @@ const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
   const meta = el("div", "meta");
   const [status, time, ...rest] = rowMeta(row, now, options.showProject);
   const statusPart = el("span", "status", status);
-  statusPart.title = row.statusDetail ?? STATUS_LABELS[row.status];
+  statusPart.title =
+    row.approval?.kind === "plan"
+      ? statusLabel(row)
+      : (row.statusDetail ?? STATUS_LABELS[row.status]);
   const timePart = el("span", "time", time);
   timePart.title = timeTooltip(row, now);
   meta.append(

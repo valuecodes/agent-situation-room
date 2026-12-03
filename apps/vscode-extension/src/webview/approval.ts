@@ -6,6 +6,10 @@ import { isLongDetail } from "~/webview/format";
 // click answers, so the call must be on screen first: a long one is folded
 // to a few lines and Allow waits until it is expanded. Each answer names the
 // prompt it was shown for, so a prompt that changed meanwhile is not answered.
+// A plan approval is compact instead: its title and a short excerpt, Approve
+// (one click; the chat leaves plan mode in accept-edits mode, then the chat
+// opens) and Open Plan to read it whole, in Claude Code's own plan tab when
+// that is open. Not approving a plan is done in the chat.
 
 type Approval = NonNullable<SessionRow["approval"]>;
 
@@ -23,11 +27,44 @@ const answerButton = (
   return node;
 };
 
+const openPlanButton = (row: SessionRow, approval: Approval) => {
+  const node = el("button", "text-button answer-deny", "Open Plan");
+  node.type = "button";
+  node.title = "Show the plan (Claude Code's plan tab when it is open)";
+  node.dataset.openPlan = approval.id;
+  node.dataset.key = row.key;
+  return node;
+};
+
+const renderPlan = (row: SessionRow, approval: Approval) => {
+  const part = el("div", "approval plan");
+  if (approval.description !== undefined) {
+    part.append(el("div", "approval-plan-title", approval.description));
+  }
+  if (approval.detail.length > 0) {
+    const excerpt = el("div", "approval-plan-excerpt", approval.detail);
+    excerpt.title = approval.detail;
+    part.append(excerpt);
+  }
+  const actions = el("div", "approval-actions");
+  const approve = answerButton("Approve", "allow", row, approval);
+  approve.title =
+    "Approve the plan: the chat leaves plan mode in accept-edits mode";
+  // Always offered: Claude Code's own plan tab may be open even when the
+  // plan has no file the host can preview.
+  actions.append(approve, openPlanButton(row, approval));
+  part.append(actions);
+  return part;
+};
+
 const renderApproval = (
   row: SessionRow,
   approval: Approval,
   expanded: boolean
 ) => {
+  if (approval.kind === "plan") {
+    return renderPlan(row, approval);
+  }
   const long = isLongDetail(approval.detail);
   const folded = long && !expanded;
   const part = el("div", "approval");
@@ -77,7 +114,7 @@ const renderApproval = (
 };
 
 type ApprovalClick =
-  | { kind: "answer"; message: WebviewMessage }
+  | { kind: "send"; message: WebviewMessage }
   | { kind: "toggle"; id: string };
 
 /** What a click inside an approval box does, if anything. */
@@ -89,9 +126,12 @@ const approvalClick = (node: EventTarget | null): ApprovalClick | undefined => {
   if (button === null || button.disabled) {
     return undefined;
   }
-  const { answer, key, id, toggleApproval } = button.dataset;
+  const { answer, key, id, toggleApproval, openPlan } = button.dataset;
   if (toggleApproval !== undefined) {
     return { kind: "toggle", id: toggleApproval };
+  }
+  if (openPlan !== undefined && key !== undefined) {
+    return { kind: "send", message: { type: "openPlan", key, id: openPlan } };
   }
   if (
     (answer === "allow" || answer === "deny") &&
@@ -99,7 +139,7 @@ const approvalClick = (node: EventTarget | null): ApprovalClick | undefined => {
     id !== undefined
   ) {
     return {
-      kind: "answer",
+      kind: "send",
       message: { type: "answerPermission", key, id, decision: answer },
     };
   }

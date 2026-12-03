@@ -56,6 +56,8 @@ type RowApproval = {
   detail: string;
   /** Shown in full: it can be allowed here, not only denied. */
   complete: boolean;
+  /** A plan approval: Approve (accept edits) and Open Plan. */
+  kind: "tool" | "plan";
 };
 
 type RowContext = {
@@ -105,10 +107,14 @@ type AnswerMessage = {
   decision: "allow" | "deny";
 };
 
+/** Open the plan of the plan approval `id` shown on row `key`. */
+type OpenPlanMessage = { type: "openPlan"; key: string; id: string };
+
 type WebviewMessage =
   | { type: KeyedAction; key: string }
   | ReorderMessage
   | AnswerMessage
+  | OpenPlanMessage
   | { type: "refresh" }
   | { type: "ready" };
 
@@ -159,6 +165,9 @@ const parseWebviewMessage = (value: unknown): WebviewMessage | undefined => {
   ) {
     return { type, key, id, decision };
   }
+  if (type === "openPlan" && isKey(key) && isKey(id)) {
+    return { type, key, id };
+  }
   if (
     type === "reorder" &&
     isKey(key) &&
@@ -178,6 +187,7 @@ export type {
   HostMessage,
   KeyedAction,
   ReorderMessage,
+  RowApproval,
   RowContext,
   SessionRow,
   WebviewMessage,

@@ -3,6 +3,7 @@ import type {
   AgentSession,
   ApprovalDecision,
 } from "~/core/types";
+import type { RowApproval } from "~/view/messages";
 
 // Allow and Deny on a row waiting on a permission prompt. The row shows the
 // call in full before either button can be used, so one click answers. The
@@ -24,7 +25,9 @@ const approvalOf = (
 /**
  * Answers prompt `id` of the session. False, and nothing is answered, when
  * the row's prompt is no longer that one (answered elsewhere, or replaced by
- * another), or for an allow of a call too long to show.
+ * another), for an allow of a call too long to show, or for a deny of a plan
+ * (a plan is only approved here; anything else is said in the chat). An
+ * approved plan also opens its chat, where the work now starts.
  */
 const answerApproval = (
   session: AgentSession,
@@ -36,11 +39,63 @@ const answerApproval = (
   if (
     approval === undefined ||
     approval.id !== id ||
-    (decision === "allow" && !approval.complete)
+    (decision === "allow" && !approval.complete) ||
+    (decision === "deny" && approval.kind === "plan")
   ) {
     return false;
   }
-  return adapter.approvals?.decide(session, id, decision) === true;
+  if (adapter.approvals?.decide(session, id, decision) !== true) {
+    return false;
+  }
+  // An approved plan starts the work: show it in the chat.
+  if (approval.kind === "plan" && adapter.canOpen(session).kind === "chat") {
+    // The plan is answered either way: a chat that fails to open is no error.
+    adapter.open(session).catch(() => undefined);
+  }
+  return true;
 };
 
-export { answerApproval, approvalOf };
+/**
+ * Opens the plan of plan approval `id`, only while the row still shows that
+ * very prompt. False when nothing was opened.
+ */
+const openApprovalPlan = async (
+  session: AgentSession,
+  adapter: AgentAdapter,
+  id: string
+): Promise<boolean> => {
+  const approval = approvalOf(session, adapter);
+  if (approval?.id !== id || approval.kind !== "plan") {
+    return false;
+  }
+  return (await adapter.approvals?.openPlan(session, id)) === true;
+};
+
+/** The prompt as its row shows it: never the plan file's path. */
+const rowApprovalOf = (
+  session: AgentSession,
+  adapter: AgentAdapter | undefined
+): RowApproval | undefined => {
+  const approval = approvalOf(session, adapter);
+  return approval === undefined
+    ? undefined
+    : {
+        id: approval.id,
+        toolName: approval.toolName,
+        description: approval.description,
+        detail: approval.detail,
+        complete: approval.complete,
+        kind: approval.kind,
+      };
+};
+
+const planNotOpened = (session: AgentSession) =>
+  `The plan in "${session.title}" could not be opened: it was already answered, or its file is not in the Claude Code plans folder.`;
+
+export {
+  answerApproval,
+  approvalOf,
+  openApprovalPlan,
+  planNotOpened,
+  rowApprovalOf,
+};
