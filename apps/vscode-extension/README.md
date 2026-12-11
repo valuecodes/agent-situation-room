@@ -107,7 +107,8 @@ The other actions are icons that appear when you hover over or focus a
 conversation:
 
 - **Open project in a new window**, for a chat that resumes in a terminal
-  here: the previous behavior, a window of its own with the chat panel.
+  here and is not running: the previous behavior, a window of its own with
+  the chat panel.
 - **▶ Run in background** ships the chat's plan with `/ship-feature`: after
   you confirm, it starts a background session named `Ship: <title>` in its
   own worktree and branch, and that job's row takes the chat's place. Shown
