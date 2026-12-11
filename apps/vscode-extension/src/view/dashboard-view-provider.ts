@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 
 import { bucketOf, recapOf, sectionOf } from "~/core/sections";
@@ -10,6 +9,7 @@ import {
   planNotOpened,
   rowApprovalOf,
 } from "~/view/approval-actions";
+import { renderHtml } from "~/view/dashboard-html";
 import { parseWebviewMessage } from "~/view/messages";
 import type {
   DashboardState,
@@ -54,6 +54,16 @@ const canStop = (session: AgentSession, adapter: AgentAdapter | undefined) =>
   session.background === true &&
   session.jobRunning === true;
 
+/** A chat this window cannot open in the chat panel (another folder, or no
+ * Claude Code extension) resumes in a terminal here instead. */
+const canResumeHere = (
+  session: AgentSession,
+  adapter: AgentAdapter | undefined
+) =>
+  adapter !== undefined &&
+  adapter.canOpen(session).kind !== "chat" &&
+  adapter.terminal?.canResume(session).ok === true;
+
 const toRow = (
   session: AgentSession,
   adapter: AgentAdapter | undefined,
@@ -87,6 +97,7 @@ const toRow = (
       !marks.manual.has(session.key) &&
       adapter?.background?.canRunPlan(session).ok === true,
     canStop: canStop(session, adapter),
+    canResumeHere: canResumeHere(session, adapter),
     manuallyCompleted: marks.manual.has(session.key),
     open: check.kind,
     openReason: check.kind === "chat" ? undefined : check.reason,
@@ -114,6 +125,7 @@ const startingRow = (sourceKey: string, job: StartingJob): SessionRow => ({
   background: false,
   canRunPlan: false,
   canStop: false,
+  canResumeHere: false,
   manuallyCompleted: false,
   open: "none",
   openReason: STARTING_NOTE,
@@ -121,35 +133,6 @@ const startingRow = (sourceKey: string, job: StartingJob): SessionRow => ({
   section: sectionOf("running", false),
   placeholder: true,
 });
-
-const renderHtml = (webview: vscode.Webview, extensionUri: vscode.Uri) => {
-  const nonce = randomBytes(16).toString("base64");
-  const script = webview.asWebviewUri(
-    vscode.Uri.joinPath(extensionUri, "dist", "webview.js")
-  );
-  const style = webview.asWebviewUri(
-    vscode.Uri.joinPath(extensionUri, "media", "dashboard.css")
-  );
-  const csp = [
-    "default-src 'none'",
-    `style-src ${webview.cspSource}`,
-    `script-src 'nonce-${nonce}'`,
-  ].join("; ");
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="${csp}" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="stylesheet" href="${style.toString()}" />
-    <title>Agent Situation Room</title>
-  </head>
-  <body>
-    <div id="app"></div>
-    <script nonce="${nonce}" src="${script.toString()}"></script>
-  </body>
-</html>`;
-};
 
 const createDashboardViewProvider = (options: ProviderOptions) => {
   const { store, adapters } = options;
@@ -246,6 +229,12 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         if (adapter.canOpen(session).kind === "folder") {
           await options.beforeOpenFolder(session);
           await adapter.openFolder(session);
+        }
+        return;
+      }
+      case "resumeTerminal": {
+        if (canResumeHere(session, adapter)) {
+          adapter.terminal?.resume(session);
         }
         return;
       }

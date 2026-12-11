@@ -11,6 +11,7 @@ import {
   formatUntil,
   groupRows,
   isLongDetail,
+  mainAction,
   projectName,
   projectOptions,
   readViewState,
@@ -27,11 +28,51 @@ const row = (fields: Partial<SessionRow>): SessionRow => ({
   background: false,
   canRunPlan: false,
   canStop: false,
+  canResumeHere: false,
   manuallyCompleted: false,
   open: "chat",
   bucket: "attention",
   section: "active",
   ...fields,
+});
+
+describe("mainAction", () => {
+  it("attaches to a background job", () => {
+    expect(mainAction(row({ background: true, open: "none" }))).toBe("attach");
+  });
+
+  it("opens a chat of this window's folder in the chat panel", () => {
+    expect(mainAction(row({ open: "chat" }))).toBe("open");
+  });
+
+  it("resumes a chat from another folder in a terminal here", () => {
+    expect(mainAction(row({ open: "folder", canResumeHere: true }))).toBe(
+      "resumeTerminal"
+    );
+    // No Claude Code extension in this window: the CLI still resumes it.
+    expect(mainAction(row({ open: "none", canResumeHere: true }))).toBe(
+      "resumeTerminal"
+    );
+  });
+
+  it("opens the project when it cannot resume here, e.g. running elsewhere", () => {
+    expect(mainAction(row({ open: "folder" }))).toBe("openFolder");
+    expect(mainAction(row({ open: "none" }))).toBeUndefined();
+  });
+
+  it("keeps the reason it cannot open only when nothing opens it", () => {
+    const reason = "The Claude Code extension is not installed in this window.";
+    expect(
+      rowMeta(row({ open: "none", openReason: reason }), 0, false)
+    ).toContain(reason);
+    expect(
+      rowMeta(
+        row({ open: "none", openReason: reason, canResumeHere: true }),
+        0,
+        false
+      )
+    ).not.toContain(reason);
+  });
 });
 
 // Times follow the viewer's locale (12 or 24 hour), so compare with it.

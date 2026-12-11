@@ -23,6 +23,9 @@ type SessionRow = {
   canRunPlan: boolean;
   /** A running background job that can be stopped. */
   canStop: boolean;
+  /** Not openable as a chat here, but it resumes in a terminal in this
+   * window (or shows the terminal it already runs in). */
+  canResumeHere: boolean;
   /** A job still starting: shown in its chat's place, with no actions. */
   placeholder?: boolean;
   /** Completed because the user marked it (so it can be reopened). */
@@ -94,6 +97,7 @@ type KeyedAction =
   | "snooze"
   | "unsnooze"
   | "attach"
+  | "resumeTerminal"
   | "runPlan"
   | "stopJob";
 
@@ -138,6 +142,7 @@ const KEYED_ACTIONS = new Set<string>([
   "snooze",
   "unsnooze",
   "attach",
+  "resumeTerminal",
   "runPlan",
   "stopJob",
 ]);

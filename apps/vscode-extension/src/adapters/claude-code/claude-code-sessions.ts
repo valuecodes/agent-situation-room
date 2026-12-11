@@ -59,6 +59,7 @@ const fromCli = (cli: CliResult): AgentSession[] => {
       return [];
     }
     const mapped = mapClaudeStatus(entry);
+    const live = isLiveEntry(entry);
     return [
       {
         key: sessionKey(sessionId),
@@ -69,7 +70,9 @@ const fromCli = (cli: CliResult): AgentSession[] => {
         lastActivity: entry.startedAt,
         status: mapped.status,
         statusDetail: mapped.detail,
-        live: isLiveEntry(entry),
+        live,
+        // Finds the terminal it runs in (see the adapter's `terminal`).
+        ...(live && entry.pid !== undefined ? { pid: entry.pid } : {}),
         // `state` is reported for background sessions only.
         background: entry.kind === "background" || entry.state !== undefined,
         ...(entry.state === "working" || entry.state === "blocked"

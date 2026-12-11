@@ -143,6 +143,13 @@ const attachArgs = (sessionId: string): string[] => [
   sessionId.slice(0, 8),
 ];
 
+/** Shaped like a Claude Code session ID (a UUID), so safe to pass on. */
+const isSessionId = (value: string): boolean => UUID_PATTERN.test(value);
+
+/** `claude --resume` takes the full session ID; it resumes the chat in the
+ * folder the CLI starts in, so run it from the chat's own folder. */
+const resumeArgs = (sessionId: string): string[] => ["--resume", sessionId];
+
 /** `claude stop` takes the same short id; the conversation is kept. */
 const stopArgs = (sessionId: string): string[] => [
   "stop",
@@ -236,9 +243,11 @@ const runPlanInBackground = (
 export type { AgentsEntry, CliResult };
 export {
   attachArgs,
+  isSessionId,
   parseAgentsJson,
   parseBackgrounded,
   planRunArgs,
+  resumeArgs,
   runAgentsCli,
   runPlanInBackground,
   runStop,

@@ -9,6 +9,7 @@ import {
   createDashboardViewProvider,
   VIEW_ID,
 } from "~/view/dashboard-view-provider";
+import { startNewChat } from "~/view/new-chat-picker";
 import {
   leavePendingOpen,
   resumePendingOpen,
@@ -177,9 +178,12 @@ const activate = (context: vscode.ExtensionContext) => {
     // transcript watcher picks that up.
     vscode.commands.registerCommand("agentSituationRoom.newChat", async () => {
       const adapter = adapters.find(
-        (candidate) => candidate.newChat !== undefined
+        (candidate) =>
+          candidate.newChat !== undefined || candidate.terminal !== undefined
       );
-      await adapter?.newChat?.();
+      if (adapter !== undefined) {
+        await startNewChat(adapter, store.snapshot().sessions);
+      }
     }),
     vscode.commands.registerCommand(
       "agentSituationRoom.enableApprovals",

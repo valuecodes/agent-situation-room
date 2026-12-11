@@ -83,15 +83,31 @@ The project shows only when **All projects** is selected. A conversation whose
 status is unknown shows why instead of its status (for example "Not
 running").
 
-The **+** button in the view title starts a new Claude Code chat in this
-window's folder. It is listed once you send its first message.
+The **+** button in the view title asks where to start a new Claude Code chat.
+This window's folder opens it in the Claude Code chat panel. Any other folder
+that has chats, or one you pick with **Browse…**, starts `claude` in a
+terminal tab in that folder. A new chat is listed once you send its first
+message.
 
-Click a conversation to open it: **Open Chat**, or **Open Project** for a
-session from another folder. A background job's row (`claude --bg`) attaches
-to the job in a terminal instead, reusing that terminal while it is open. The
-other actions are icons that appear when you hover over or focus a
+Click a conversation to open it:
+
+- A chat from this window's folder opens in the Claude Code chat panel
+  (**Open Chat**).
+- A chat from another folder resumes in a terminal tab in this window, with
+  `claude --resume` run in its own folder, so it keeps that project's
+  CLAUDE.md, memory and settings. If it already runs in a terminal of this
+  window, that tab comes to the front instead.
+- A chat that is running in another window or terminal opens through **Open
+  Project**, which switches to its window (or opens one), since resuming it
+  again would run a second copy.
+- A background job's row (`claude --bg`) attaches to the job in a terminal
+  instead, reusing that terminal while it is open.
+
+The other actions are icons that appear when you hover over or focus a
 conversation:
 
+- **Open project in a new window**, for a chat that resumes in a terminal
+  here: the previous behavior, a window of its own with the chat panel.
 - **▶ Run in background** ships the chat's plan with `/ship-feature`: after
   you confirm, it starts a background session named `Ship: <title>` in its
   own worktree and branch, and that job's row takes the chat's place. Shown
@@ -413,11 +429,22 @@ expect:
   Claude Code URI handler resumes sessions from the folder open in VS Code and
   starts a fresh conversation for anything else. In a multi-root window only
   the first folder counts (tested: a session from another folder opened as a
-  new, empty chat). Other folders get **Open Project** instead: it opens the
-  folder's window (or switches to it if it is already open) and the chat
-  opens there. To get the chat across, the extension writes a small note file
-  in its storage folder (valid for 2 minutes); every window watches for it,
-  and the one with that folder opens the chat once it has focus.
+  new, empty chat). Chats from other folders resume in the Claude Code CLI in
+  a terminal tab instead, not in the chat panel, and its `/open` link takes no
+  folder (checked with Claude Code 2.1.341). A chat started with **+** in a
+  terminal is found again by its process ID, which `claude agents` reports.
+  **Open Project** opens the folder's window (or switches to it if it is
+  already open) and the chat opens there. To get the chat across, the
+  extension writes a small note file in its storage folder (valid for 2
+  minutes); every window watches for it, and the one with that folder opens
+  the chat once it has focus.
+- **One window for many repositories.** Over Remote SSH every VS Code window
+  is its own SSH login, which can mean a login prompt per window (for
+  example a Windows Hello key after the laptop wakes). Open the parent folder
+  (such as `~/code`) in one window, pick **All projects**, and work from the
+  dashboard: chats of every repository resume in terminal tabs there. Don't
+  use the chat panel in that window: it would run in the parent folder,
+  without the repository's CLAUDE.md or memory.
 - **Starts with VS Code.** To watch for that note, the extension activates in
   every window at startup. It does nothing else there (no CLI runs, no
   polling) until you open the dashboard.

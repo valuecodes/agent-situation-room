@@ -89,6 +89,13 @@ describe("parseWebviewMessage", () => {
     });
   });
 
+  it("accepts resuming in a terminal by row key only", () => {
+    expect(
+      parseWebviewMessage({ type: "resumeTerminal", key: "k", cwd: "/etc" })
+    ).toStrictEqual({ type: "resumeTerminal", key: "k" });
+    expect(parseWebviewMessage({ type: "resumeTerminal" })).toBeUndefined();
+  });
+
   it("drops only the key, never passing extra fields such as paths", () => {
     expect(
       parseWebviewMessage({ type: "openFolder", key: "k", path: "/etc" })
