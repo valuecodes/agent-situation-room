@@ -8,8 +8,13 @@ import { readClaudePath } from "~/settings";
 
 type Subscriptions = { dispose: () => unknown }[];
 
-/** Chats open in editor tabs, beside the files, not in the panel below. */
-const TERMINAL_LOCATION = vscode.TerminalLocation.Editor;
+/**
+ * Chats open as editor tabs in the second (right) column, which VS Code
+ * creates when needed: files stay on the left, chats on the right.
+ */
+const TERMINAL_LOCATION: vscode.TerminalEditorLocationOptions = {
+  viewColumn: vscode.ViewColumn.Two,
+};
 
 /** An open terminal this extension started with exactly these arguments. */
 const findTerminal = (shellArgs: string[]) =>
