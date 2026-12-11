@@ -75,8 +75,10 @@ const iconButton = (
  * hover or keyboard focus. */
 const renderActions = (row: SessionRow) => {
   const actions = el("div", "row-actions");
-  // Clicking resumes it in a terminal here; its own window stays one click away.
-  if (row.canResumeHere && row.open === "folder") {
+  // Clicking resumes it in a terminal here; its own window stays one click
+  // away. Not while it runs in a terminal here: that window would resume a
+  // second copy in its chat panel.
+  if (row.canResumeHere && row.open === "folder" && !row.live) {
     actions.append(
       iconButton(
         "Open project in a new window",
