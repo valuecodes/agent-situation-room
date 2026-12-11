@@ -9,11 +9,17 @@ import { readClaudePath } from "~/settings";
 type Subscriptions = { dispose: () => unknown }[];
 
 /**
- * Chats open as editor tabs in the second (right) column, which VS Code
- * creates when needed: files stay on the left, chats on the right.
+ * Each chat opens as an editor tab in a new column at the right, so open
+ * chats show side by side. An empty column (such as the only one in a window
+ * with nothing open) is used first. VS Code has at most nine columns.
  */
-const TERMINAL_LOCATION: vscode.TerminalEditorLocationOptions = {
-  viewColumn: vscode.ViewColumn.Two,
+const chatLocation = (): vscode.TerminalEditorLocationOptions => {
+  const groups = vscode.window.tabGroups.all;
+  const empty = groups.find((group) => group.tabs.length === 0);
+  return {
+    viewColumn:
+      empty?.viewColumn ?? Math.min(groups.length + 1, vscode.ViewColumn.Nine),
+  };
 };
 
 /** An open terminal this extension started with exactly these arguments. */
@@ -74,7 +80,7 @@ const newChat = (folder: string) => {
       cwd: folder,
       // The CLI itself, not a shell: nothing is quoted or interpreted.
       shellPath: readClaudePath(),
-      location: TERMINAL_LOCATION,
+      location: chatLocation(),
     })
     .show();
 };
@@ -119,7 +125,7 @@ const createTerminalActions = (subscriptions: Subscriptions) => {
         cwd: session.projectPath,
         shellPath: readClaudePath(),
         shellArgs: resumeArgs(session.sessionId),
-        location: TERMINAL_LOCATION,
+        location: chatLocation(),
       });
     terminal.show();
   };
