@@ -31,6 +31,7 @@ import type {
   AgentSession,
   BackgroundCheck,
   OpenCheck,
+  PlanRun,
 } from "~/core/types";
 // User-level only: a cloned repository cannot choose the executable.
 import { readClaudePath } from "~/settings";
@@ -197,15 +198,16 @@ const canRunPlan = (
  * ships it. A job already running under the same name is not started
  * again. A launch that fails or times out is checked against
  * `claude agents` first: it may have started anyway, and a retry would
- * start it twice. Resolves to whether a job now runs the chat's plan.
+ * start it twice. Resolves to `started`, `running` (a job of that name was
+ * already live, so nothing started now) or `failed`.
  */
 const runPlan = async (
   session: AgentSession,
   deps: BackgroundDeps
-): Promise<boolean> => {
+): Promise<PlanRun> => {
   const { projectPath } = session;
   if (projectPath === undefined) {
-    return false;
+    return "failed";
   }
   const file = await deps.transcripts.find(session.sessionId, projectPath);
   const meta =
@@ -216,20 +218,20 @@ const runPlan = async (
     void vscode.window.showWarningMessage(
       "No plan found in this chat. Make one in plan mode first."
     );
-    return false;
+    return "failed";
   }
   const planFile = await checkPlanFile(deps.configDir, meta.planFile);
   if (planFile === undefined) {
     void vscode.window.showErrorMessage(
       "The chat's plan is not a plain plan file in the Claude Code plans folder, so it was not run."
     );
-    return false;
+    return "failed";
   }
   if (!(await hasShipFeature(deps.configDir, projectPath))) {
     void vscode.window.showErrorMessage(
       "No /ship-feature command found in ~/.claude/commands or the project's .claude/commands."
     );
-    return false;
+    return "failed";
   }
   const name = jobName(session);
   const claudePath = readClaudePath();
@@ -246,7 +248,7 @@ const runPlan = async (
     void vscode.window.showInformationMessage(
       "This chat's plan is already running in the background. Click its row in the dashboard to attach."
     );
-    return true;
+    return "running";
   }
   // `startedAt` is in milliseconds; a second of slack for clock rounding.
   const clickedAt = Date.now() - 1000;
@@ -267,7 +269,7 @@ const runPlan = async (
       );
     if (!started) {
       void vscode.window.showErrorMessage(result.error);
-      return false;
+      return "failed";
     }
   }
   const id =
@@ -275,7 +277,7 @@ const runPlan = async (
   void vscode.window.showInformationMessage(
     `The plan is shipping in the background${id}. Its row replaces this chat in the dashboard: click it to attach, and answer there when it asks.`
   );
-  return true;
+  return "started";
 };
 
 /** `claude stop`: the job ends, its conversation is kept for `attach`.

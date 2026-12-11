@@ -53,12 +53,14 @@ const main = async () => {
     return;
   }
   const decision = await askWindows(approvalsDir(), request, HOOK_WAIT_MS, key);
-  if (decision !== undefined) {
-    // A plan approval echoes this hook's own copy of the input, never a
-    // window's: the window sent only the decision.
-    process.stdout.write(
-      JSON.stringify(hookOutput(decision, request.toolName, request.toolInput))
-    );
+  // A plan approval echoes this hook's own copy of the input, never a
+  // window's: the window sent only the decision.
+  const output =
+    decision === undefined
+      ? undefined
+      : hookOutput(decision, request.toolName, request.toolInput);
+  if (output !== undefined) {
+    process.stdout.write(JSON.stringify(output));
   }
 };
 

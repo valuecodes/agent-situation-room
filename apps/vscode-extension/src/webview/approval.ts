@@ -9,7 +9,9 @@ import { isLongDetail } from "~/webview/format";
 // A plan approval is compact instead: its title and a short excerpt, Approve
 // (one click; the chat leaves plan mode in accept-edits mode, then the chat
 // opens) and Open Plan to read it whole, in Claude Code's own plan tab when
-// that is open. Not approving a plan is done in the chat.
+// that is open. Ship in Background runs the plan with /ship-feature in a new
+// background job instead, then stops the chat's plan prompt. Not approving a
+// plan is done in the chat.
 
 type Approval = NonNullable<SessionRow["approval"]>;
 
@@ -36,6 +38,16 @@ const openPlanButton = (row: SessionRow, approval: Approval) => {
   return node;
 };
 
+const shipPlanButton = (row: SessionRow, approval: Approval) => {
+  const node = el("button", "text-button answer-deny", "Ship in Background");
+  node.type = "button";
+  node.title =
+    "Ship the plan with /ship-feature in a new background session (auto mode); this chat's plan prompt is then answered and the chat stops";
+  node.dataset.shipPlan = approval.id;
+  node.dataset.key = row.key;
+  return node;
+};
+
 const renderPlan = (row: SessionRow, approval: Approval) => {
   const part = el("div", "approval plan");
   if (approval.description !== undefined) {
@@ -50,9 +62,14 @@ const renderPlan = (row: SessionRow, approval: Approval) => {
   const approve = answerButton("Approve", "allow", row, approval);
   approve.title =
     "Approve the plan: the chat leaves plan mode in accept-edits mode";
+  actions.append(approve);
+  // Your other way to carry out a plan: /ship-feature, in a background job.
+  if (row.canRunPlan) {
+    actions.append(shipPlanButton(row, approval));
+  }
   // Always offered: Claude Code's own plan tab may be open even when the
   // plan has no file the host can preview.
-  actions.append(approve, openPlanButton(row, approval));
+  actions.append(openPlanButton(row, approval));
   part.append(actions);
   return part;
 };
@@ -71,8 +88,13 @@ const renderApproval = (
   if (approval.description !== undefined) {
     part.append(el("div", "approval-description", approval.description));
   }
+  // Like the chat's own "Bash command · from the general-purpose agent".
+  const tool =
+    approval.agentType === undefined
+      ? approval.toolName
+      : `${approval.toolName} · from the ${approval.agentType} agent`;
   part.append(
-    el("div", "approval-tool", approval.toolName),
+    el("div", "approval-tool", tool),
     el(
       "pre",
       folded ? "approval-detail folded" : "approval-detail",
@@ -126,12 +148,16 @@ const approvalClick = (node: EventTarget | null): ApprovalClick | undefined => {
   if (button === null || button.disabled) {
     return undefined;
   }
-  const { answer, key, id, toggleApproval, openPlan } = button.dataset;
+  const { answer, key, id, toggleApproval, openPlan, shipPlan } =
+    button.dataset;
   if (toggleApproval !== undefined) {
     return { kind: "toggle", id: toggleApproval };
   }
   if (openPlan !== undefined && key !== undefined) {
     return { kind: "send", message: { type: "openPlan", key, id: openPlan } };
+  }
+  if (shipPlan !== undefined && key !== undefined) {
+    return { kind: "send", message: { type: "shipPlan", key, id: shipPlan } };
   }
   if (
     (answer === "allow" || answer === "deny") &&

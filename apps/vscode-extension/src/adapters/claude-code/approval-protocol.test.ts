@@ -15,8 +15,11 @@ import {
 const KEY = randomBytes(32);
 
 /** A window's reply as the hook receives it. */
-const reply = (key: Buffer, id: string, decision: "allow" | "deny") =>
-  JSON.parse(replyLine(key, id, decision)) as unknown;
+const reply = (
+  key: Buffer,
+  id: string,
+  decision: "allow" | "deny" | "handoff"
+) => JSON.parse(replyLine(key, id, decision)) as unknown;
 
 const hookInput = {
   session_id: "df622746-a39b-4510-a7be-e15c15e84979",
@@ -170,8 +173,55 @@ describe("approval protocol", () => {
 
   it("denies a plan like any call: no input, rule or interrupt", () => {
     expect(
-      hookOutput("deny", "ExitPlanMode", planInput).hookSpecificOutput.decision
-    ).toEqual(hookOutput("deny", "Bash", {}).hookSpecificOutput.decision);
+      hookOutput("deny", "ExitPlanMode", planInput)?.hookSpecificOutput.decision
+    ).toEqual(hookOutput("deny", "Bash", {})?.hookSpecificOutput.decision);
+  });
+
+  it("hands a plan off with a fixed message and an interrupt only", () => {
+    const decision = hookOutput("handoff", "ExitPlanMode", planInput)
+      ?.hookSpecificOutput.decision;
+    expect(decision).toEqual({
+      behavior: "deny",
+      message: expect.stringContaining("/ship-feature") as unknown,
+      interrupt: true,
+    });
+    expect(JSON.stringify(decision)).not.toContain(planInput.plan);
+  });
+
+  it("gives no decision for a handoff of anything but a plan", () => {
+    expect(hookOutput("handoff", "Bash", hookInput.tool_input)).toBeUndefined();
+  });
+
+  it("accepts a signed handoff, and no allow or deny from its signature", () => {
+    expect(parseReply(reply(KEY, "r1", "handoff"), "r1", KEY)).toBe("handoff");
+    const signed = JSON.parse(replyLine(KEY, "r1", "handoff")) as {
+      mac: string;
+    };
+    for (const decision of ["allow", "deny"]) {
+      expect(
+        parseReply(
+          { type: "decision", id: "r1", decision, mac: signed.mac },
+          "r1",
+          KEY
+        )
+      ).toBeUndefined();
+    }
+  });
+
+  it("names the subagent that asks, capped, and keeps it over the socket", () => {
+    const request = requestFromHookInput(
+      { ...hookInput, agent_id: "a49e", agent_type: "general-purpose" },
+      "r1"
+    );
+    expect(request?.agentType).toBe("general-purpose");
+    expect(parseRequest(request)).toEqual(request);
+    expect(
+      requestFromHookInput({ ...hookInput, agent_type: "x".repeat(101) }, "r")
+        ?.agentType
+    ).toBeUndefined();
+    expect(
+      requestFromHookInput({ ...hookInput, agent_type: 7 }, "r")?.agentType
+    ).toBeUndefined();
   });
 
   it("reads JSON lines across chunks and skips non-JSON lines", () => {

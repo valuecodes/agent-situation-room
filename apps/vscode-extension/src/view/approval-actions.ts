@@ -26,14 +26,15 @@ const approvalOf = (
  * Answers prompt `id` of the session. False, and nothing is answered, when
  * the row's prompt is no longer that one (answered elsewhere, or replaced by
  * another), for an allow of a call too long to show, or for a deny of a plan
- * (a plan is only approved here; anything else is said in the chat). An
- * approved plan also opens its chat, where the work now starts.
+ * (a plan is only approved or shipped here; anything else is said in the
+ * chat). An approved plan also opens its chat, where the work now starts.
+ * Shipping a plan goes through `handOffPlan` instead.
  */
 const answerApproval = (
   session: AgentSession,
   adapter: AgentAdapter,
   id: string,
-  decision: ApprovalDecision
+  decision: Exclude<ApprovalDecision, "handoff">
 ): boolean => {
   const approval = approvalOf(session, adapter);
   if (
@@ -55,6 +56,29 @@ const answerApproval = (
   return true;
 };
 
+/** Whether the row still shows plan approval `id`. */
+const isPendingPlan = (
+  session: AgentSession,
+  adapter: AgentAdapter,
+  id: string
+): boolean => {
+  const approval = approvalOf(session, adapter);
+  return approval?.id === id && approval.kind === "plan";
+};
+
+/**
+ * Answers plan approval `id` once its plan runs in a background job: the
+ * chat is told so and stops, instead of implementing it too. False, and
+ * nothing is answered, when the row no longer shows that plan.
+ */
+const handOffPlan = (
+  session: AgentSession,
+  adapter: AgentAdapter,
+  id: string
+): boolean =>
+  isPendingPlan(session, adapter, id) &&
+  adapter.approvals?.decide(session, id, "handoff") === true;
+
 /**
  * Opens the plan of plan approval `id`, only while the row still shows that
  * very prompt. False when nothing was opened.
@@ -64,8 +88,7 @@ const openApprovalPlan = async (
   adapter: AgentAdapter,
   id: string
 ): Promise<boolean> => {
-  const approval = approvalOf(session, adapter);
-  if (approval?.id !== id || approval.kind !== "plan") {
+  if (!isPendingPlan(session, adapter, id)) {
     return false;
   }
   return (await adapter.approvals?.openPlan(session, id)) === true;
@@ -82,6 +105,7 @@ const rowApprovalOf = (
     : {
         id: approval.id,
         toolName: approval.toolName,
+        agentType: approval.agentType,
         description: approval.description,
         detail: approval.detail,
         complete: approval.complete,
@@ -95,6 +119,8 @@ const planNotOpened = (session: AgentSession) =>
 export {
   answerApproval,
   approvalOf,
+  handOffPlan,
+  isPendingPlan,
   openApprovalPlan,
   planNotOpened,
   rowApprovalOf,

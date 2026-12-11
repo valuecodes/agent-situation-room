@@ -4,6 +4,8 @@
 // context size are taken; everything else is skipped, most of it without
 // parsing.
 
+import type { PendingQuestion } from "~/core/types";
+
 type ContextFound = { tokens: number; model?: string };
 
 type TranscriptMeta = {
@@ -21,6 +23,8 @@ type TranscriptMeta = {
   /** The tool call or question Claude made last, if no reply or prompt
    * followed it: what a waiting session waits on. */
   pending?: string;
+  /** When `pending` is an `AskUserQuestion`: its questions, capped. */
+  questions?: PendingQuestion[];
   /** Context window use reported with Claude's last reply. */
   context?: ContextFound;
 };
@@ -35,12 +39,17 @@ type Found = {
   planFile?: string;
   lastText?: string;
   pending?: string;
+  questions?: PendingQuestion[];
   context?: ContextFound;
 };
 
 const MAX_TITLE = 200;
 const MAX_PROMPT = 80;
 const MAX_PREVIEW = 160;
+/** `AskUserQuestion` allows 1–4 questions of 2–4 options; the caps match. */
+const MAX_QUESTIONS = 4;
+const MAX_OPTIONS = 4;
+const MAX_LABEL = 60;
 const MAX_CWD = 4096;
 /** Tool inputs that say what a call does, in order of preference. */
 const TOOL_SUBJECTS = ["command", "file_path", "url", "pattern", "path"];
@@ -153,6 +162,53 @@ const describeToolUse = (block: Record<string, unknown>) => {
     : tool;
 };
 
+/** One option's label: a plain string or `{ label }`. */
+const optionLabel = (option: unknown): string | undefined => {
+  const label = typeof option === "string" ? option : asRecord(option)?.label;
+  return typeof label === "string" ? oneLine(label, MAX_LABEL) : undefined;
+};
+
+/** One question of an `AskUserQuestion` call, or `undefined` without text. */
+const questionOf = (value: unknown): PendingQuestion | undefined => {
+  const fields = asRecord(value);
+  const question =
+    typeof fields?.question === "string"
+      ? oneLine(fields.question, MAX_PREVIEW)
+      : undefined;
+  if (fields === undefined || question === undefined) {
+    return undefined;
+  }
+  const labels = (Array.isArray(fields.options) ? fields.options : [])
+    .map(optionLabel)
+    .filter((label) => label !== undefined);
+  const header =
+    typeof fields.header === "string"
+      ? oneLine(fields.header, MAX_LABEL)
+      : undefined;
+  return {
+    ...(header === undefined ? {} : { header }),
+    question,
+    multiSelect: fields.multiSelect === true,
+    options: labels.slice(0, MAX_OPTIONS),
+    moreOptions: Math.max(0, labels.length - MAX_OPTIONS),
+  };
+};
+
+/** The questions of an `AskUserQuestion` call, capped; else `undefined`. */
+const questionsOf = (
+  block: Record<string, unknown>
+): PendingQuestion[] | undefined => {
+  const questions = asRecord(block.input)?.questions;
+  if (block.name !== "AskUserQuestion" || !Array.isArray(questions)) {
+    return undefined;
+  }
+  const found = questions
+    .slice(0, MAX_QUESTIONS)
+    .map(questionOf)
+    .filter((question) => question !== undefined);
+  return found.length > 0 ? found : undefined;
+};
+
 /**
  * Folds one assistant record (a main-thread one, not Claude Code's own
  * stand-ins) into `found`. Claude Code writes one line per content block and
@@ -180,12 +236,17 @@ const foldAssistant = (found: Found, record: Record<string, unknown>) => {
   const blocks = Array.isArray(message.content) ? message.content : [];
   let text: string | undefined;
   let toolUse: string | undefined;
+  let questions: PendingQuestion[] | undefined;
   for (const block of blocks) {
     const fields = asRecord(block);
     if (fields?.type === "text" && typeof fields.text === "string") {
       text = oneLine(fields.text, MAX_PREVIEW) ?? text;
     } else if (fields?.type === "tool_use") {
-      toolUse = describeToolUse(fields) ?? toolUse;
+      const described = describeToolUse(fields);
+      if (described !== undefined) {
+        toolUse = described;
+        questions = questionsOf(fields);
+      }
     }
   }
   if (text !== undefined) {
@@ -193,8 +254,10 @@ const foldAssistant = (found: Found, record: Record<string, unknown>) => {
   }
   if (toolUse !== undefined) {
     found.pending = toolUse;
+    found.questions = questions;
   } else if (text !== undefined) {
     found.pending = undefined;
+    found.questions = undefined;
   }
 };
 
@@ -238,6 +301,7 @@ const foldLines = (found: Found, lines: Iterable<string>): Found => {
     // settles it. Checked on the raw line, so tool results stay unparsed.
     if (isUser && mainThread) {
       next.pending = undefined;
+      next.questions = undefined;
     }
     const wantsCwd = next.cwd === undefined && line.includes('"cwd"');
     const wantsPrompt = next.firstPrompt === undefined && isUser;
@@ -285,6 +349,7 @@ const toMeta = (found: Found): TranscriptMeta => ({
   ...(found.planFile === undefined ? {} : { planFile: found.planFile }),
   ...(found.lastText === undefined ? {} : { lastText: found.lastText }),
   ...(found.pending === undefined ? {} : { pending: found.pending }),
+  ...(found.questions === undefined ? {} : { questions: found.questions }),
   ...(found.context === undefined ? {} : { context: found.context }),
 });
 

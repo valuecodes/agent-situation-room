@@ -18,6 +18,8 @@ import type {
   WebviewMessage,
 } from "~/view/messages";
 import { rowContext, statusSinceOf } from "~/view/row-details";
+import { shipPlan } from "~/view/ship-plan";
+import type { StartingJob } from "~/view/ship-plan";
 import { snoozeOptions } from "~/view/snooze-options";
 
 type ProviderOptions = {
@@ -45,7 +47,6 @@ type RowMarks = {
   contextWindow: number;
 };
 
-const RUN_PLAN_CONFIRM = "Run in Background";
 const STOP_CONFIRM = "Stop Job";
 /** Only a background job that is still working or blocked can be stopped. */
 const canStop = (session: AgentSession, adapter: AgentAdapter | undefined) =>
@@ -91,17 +92,10 @@ const toRow = (
     openReason: check.kind === "chat" ? undefined : check.reason,
     statusSince: statusSinceOf(session, marks.since),
     preview: session.preview,
+    questions: session.questions,
     context: rowContext(session.context, marks.contextWindow),
     approval: rowApprovalOf(session, adapter),
   };
-};
-
-/** A job being started for a chat, shown before `claude agents` lists it. */
-type StartingJob = {
-  title: string;
-  provider: string;
-  projectPath?: string;
-  since: number;
 };
 
 /** How long a starting row waits for its job's own row before it goes. */
@@ -215,6 +209,8 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
     void view.webview.postMessage(message);
   };
 
+  const shipDeps = { store, running, starting, refresh: options.refresh };
+
   const handle = async (message: WebviewMessage) => {
     if (message.type === "ready") {
       update();
@@ -284,56 +280,7 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         return;
       }
       case "runPlan": {
-        const background = adapter.background;
-        if (
-          running.has(session.key) ||
-          store.snapshot().manual.has(session.key) ||
-          background?.canRunPlan(session).ok !== true
-        ) {
-          return;
-        }
-        // Held from the dialog through the launch, so repeated clicks
-        // neither stack dialogs nor start a second job.
-        running.add(session.key);
-        // A job edits code and pushes from a fresh worktree: never on one
-        // stray click.
-        const choice = await vscode.window.showWarningMessage(
-          `Ship the plan from "${session.title}" in the background?`,
-          {
-            modal: true,
-            detail:
-              "Runs /ship-feature with the chat's plan in a new background session (auto permission mode). It makes its own worktree and branch.",
-          },
-          RUN_PLAN_CONFIRM
-        );
-        // Marked done while the dialog was open: its plan is settled.
-        if (
-          choice !== RUN_PLAN_CONFIRM ||
-          store.snapshot().manual.has(session.key)
-        ) {
-          running.delete(session.key);
-          return;
-        }
-        // At once, before the launch: a starting row takes the chat's place
-        // (the chat goes to Done; Reopen brings it back). Undone on failure.
-        starting.set(session.key, {
-          title: background.jobTitle(session),
-          provider: adapter.displayName,
-          projectPath: session.projectPath,
-          since: Date.now(),
-        });
-        await store.markCompleted(session.key);
-        let started = false;
-        try {
-          started = await background.runPlan(session);
-        } finally {
-          running.delete(session.key);
-          if (!started) {
-            starting.delete(session.key);
-            await store.reopen(session.key);
-          }
-        }
-        options.refresh();
+        await shipPlan(shipDeps, session, adapter);
         return;
       }
       case "attach": {
@@ -393,6 +340,10 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         if (!(await openApprovalPlan(session, adapter, message.id))) {
           void vscode.window.showInformationMessage(planNotOpened(session));
         }
+        return;
+      }
+      case "shipPlan": {
+        await shipPlan(shipDeps, session, adapter, message.id);
         return;
       }
       default: {

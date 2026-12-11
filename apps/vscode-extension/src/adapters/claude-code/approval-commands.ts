@@ -317,9 +317,9 @@ const createApprovals = (options: ApprovalOptions) => {
       // Asked before deciding: the answered plan leaves the list.
       const titleShared = bridge.sharesPlanTitle(id);
       const decided = bridge.decide(session.sessionId, id, decision);
-      // An approved plan's tabs are done with; Claude Code may not close its
-      // own when the answer came from here.
-      if (decided && decision === "allow" && approval?.kind === "plan") {
+      // An approved or handed-off plan's tabs are done with; Claude Code may
+      // not close its own when the answer came from here.
+      if (decided && decision !== "deny" && approval?.kind === "plan") {
         void closePlanTabs(approval, titleShared);
       }
       return decided;

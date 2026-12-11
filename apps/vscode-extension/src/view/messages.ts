@@ -1,6 +1,6 @@
 import type { Place } from "~/core/order";
 import type { Bucket, Recap, Section } from "~/core/sections";
-import type { SessionStatus } from "~/core/types";
+import type { PendingQuestion, SessionStatus } from "~/core/types";
 
 // Messages between the extension host and the dashboard webview. The webview
 // only ever sends a session key (and, to answer a permission prompt, that
@@ -39,6 +39,9 @@ type SessionRow = {
   statusSince?: number;
   /** One line of what it is doing (conversation content, shown only). */
   preview?: string;
+  /** The questions it waits on you to answer in the chat, read only
+   * (conversation content, shown only). */
+  questions?: PendingQuestion[];
   /** Context window use as of its last reply. */
   context?: RowContext;
   /** A permission prompt the dashboard can answer (conversation content,
@@ -50,6 +53,8 @@ type SessionRow = {
 type RowApproval = {
   id: string;
   toolName: string;
+  /** The subagent that asks, when not the chat itself. */
+  agentType?: string;
   /** Claude's one-line description of the call, shown first. */
   description?: string;
   /** The call as shown on the row: command, file change, other input. */
@@ -110,11 +115,16 @@ type AnswerMessage = {
 /** Open the plan of the plan approval `id` shown on row `key`. */
 type OpenPlanMessage = { type: "openPlan"; key: string; id: string };
 
+/** Ship the plan of the plan approval `id` shown on row `key` in a
+ * background job, and stop that plan prompt. */
+type ShipPlanMessage = { type: "shipPlan"; key: string; id: string };
+
 type WebviewMessage =
   | { type: KeyedAction; key: string }
   | ReorderMessage
   | AnswerMessage
   | OpenPlanMessage
+  | ShipPlanMessage
   | { type: "refresh" }
   | { type: "ready" };
 
@@ -165,7 +175,7 @@ const parseWebviewMessage = (value: unknown): WebviewMessage | undefined => {
   ) {
     return { type, key, id, decision };
   }
-  if (type === "openPlan" && isKey(key) && isKey(id)) {
+  if ((type === "openPlan" || type === "shipPlan") && isKey(key) && isKey(id)) {
     return { type, key, id };
   }
   if (

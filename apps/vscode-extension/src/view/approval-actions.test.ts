@@ -9,6 +9,7 @@ import type {
 import {
   answerApproval,
   approvalOf,
+  handOffPlan,
   openApprovalPlan,
   rowApprovalOf,
 } from "~/view/approval-actions";
@@ -149,6 +150,26 @@ describe("approval actions", () => {
       await openApprovalPlan(session("permission"), tool.adapter, "p1")
     ).toBe(false);
     expect(tool.opened).toEqual([]);
+  });
+
+  it("hands off only the plan approval still shown, without opening the chat", () => {
+    const plan = adapterWith(pending({ kind: "plan" }));
+    expect(handOffPlan(session("permission"), plan.adapter, "p2")).toBe(false);
+    expect(handOffPlan(session("in-progress"), plan.adapter, "p1")).toBe(false);
+    expect(handOffPlan(session("permission"), plan.adapter, "p1")).toBe(true);
+    expect(plan.decided).toEqual([["p1", "handoff"]]);
+    expect(plan.chats).toEqual([]);
+
+    const tool = adapterWith(pending());
+    expect(handOffPlan(session("permission"), tool.adapter, "p1")).toBe(false);
+    expect(tool.decided).toEqual([]);
+  });
+
+  it("names the subagent on the row", () => {
+    const { adapter } = adapterWith(pending({ agentType: "general-purpose" }));
+    expect(rowApprovalOf(session("permission"), adapter)?.agentType).toBe(
+      "general-purpose"
+    );
   });
 
   it("gives the row the plan kind, but never the plan file's path", () => {

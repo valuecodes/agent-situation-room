@@ -50,6 +50,18 @@ describe("parseWebviewMessage", () => {
     expect(parseWebviewMessage({ type: "openPlan", key: "k" })).toBeUndefined();
   });
 
+  it("accepts a plan's Ship with its key and prompt id only", () => {
+    expect(
+      parseWebviewMessage({
+        type: "shipPlan",
+        key: "claude-code:a",
+        id: "p1",
+        decision: "allow",
+      })
+    ).toStrictEqual({ type: "shipPlan", key: "claude-code:a", id: "p1" });
+    expect(parseWebviewMessage({ type: "shipPlan", key: "k" })).toBeUndefined();
+  });
+
   it("accepts the known messages", () => {
     expect(parseWebviewMessage({ type: "ready" })).toStrictEqual({
       type: "ready",

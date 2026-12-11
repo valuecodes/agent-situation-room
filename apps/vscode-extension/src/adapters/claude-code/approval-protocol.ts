@@ -7,17 +7,23 @@ import { join } from "node:path";
 // over Unix sockets in a folder only this user can open. Plain Node: shared by
 // the hook script bundle and the extension host.
 //
-// A window's reply is only `allow` or `deny`. For a tool call the hook sends
-// just that. A plan approval (`ExitPlanMode`) cannot be allowed without
-// `updatedInput`: the hook echoes back its own copy of the call's input,
-// unchanged, and switches that one session to accept-edits mode, the way the
-// chat's own approve option does. Nothing a window sends ends up in either, so
-// no reply can change a command or a plan, or add a lasting permission rule:
-// the most a reply can do is answer the one prompt it was sent for. A reply
-// counts only when signed with the key that turning approvals on created, so
-// a socket that merely sits in the folder cannot answer.
+// A window's reply is only `allow`, `deny` or `handoff`. For a tool call the
+// hook sends just that (a `handoff` there gives no decision at all). A plan
+// approval (`ExitPlanMode`) cannot be allowed without `updatedInput`: the
+// hook echoes back its own copy of the call's input, unchanged, and switches
+// that one session to accept-edits mode, the way the chat's own approve
+// option does. A plan's `handoff` (its plan went to a background job) denies
+// it with a fixed message and stops the chat, so it does not carry on by
+// itself. Nothing a window sends ends up in any of these, so no reply can
+// change a command or a plan, or add a lasting permission rule: the most a
+// reply can do is answer the one prompt it was sent for. A reply counts only
+// when signed with the key that turning approvals on created, so a socket that
+// merely sits in the folder cannot answer.
 
-type Decision = "allow" | "deny";
+type Decision = "allow" | "deny" | "handoff";
+
+const isDecision = (value: unknown): value is Decision =>
+  value === "allow" || value === "deny" || value === "handoff";
 
 type ApprovalRequest = {
   type: "request";
@@ -26,6 +32,9 @@ type ApprovalRequest = {
   sessionId: string;
   toolName: string;
   toolInput: unknown;
+  /** Set when a subagent of the session asks (e.g. `general-purpose`):
+   * shown on the row only. */
+  agentType?: string;
 };
 
 /**
@@ -45,6 +54,7 @@ const MAX_SOCKET_PATH = 100;
 const MAX_LINE_BYTES = 512 * 1024;
 const MAX_ID_LENGTH = 100;
 const MAX_TOOL_NAME_LENGTH = 200;
+const MAX_AGENT_TYPE_LENGTH = 100;
 
 /**
  * Prompts the hook never forwards: a question needs an answer that allow or
@@ -58,6 +68,8 @@ const PLAN_TOOL = "ExitPlanMode";
 const MODE_AFTER_PLAN = "acceptEdits";
 
 const DENY_MESSAGE = "Denied from the Agent Situation Room dashboard.";
+const HANDOFF_MESSAGE =
+  "The user handed this plan to a background /ship-feature job from the Agent Situation Room dashboard. Do not implement it here.";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -68,6 +80,10 @@ const isPlanInput = (toolInput: unknown) =>
 
 const isShortString = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max;
+
+/** A subagent's type, when the field is a short string; else left out. */
+const agentTypeOf = (value: unknown): { agentType?: string } =>
+  isShortString(value, MAX_AGENT_TYPE_LENGTH) ? { agentType: value } : {};
 
 /** The PermissionRequest hook's stdin, as a request for the windows. */
 const requestFromHookInput = (
@@ -86,12 +102,15 @@ const requestFromHookInput = (
   ) {
     return undefined;
   }
+  // A subagent's prompt carries the parent's session ID, so it is answered
+  // on the parent's row; its type says who asks.
   return {
     type: "request",
     id,
     sessionId,
     toolName,
     toolInput: input.tool_input,
+    ...agentTypeOf(input.agent_type),
   };
 };
 
@@ -107,7 +126,14 @@ const parseRequest = (value: unknown): ApprovalRequest | undefined => {
   ) {
     return undefined;
   }
-  return { type: "request", id, sessionId, toolName, toolInput };
+  return {
+    type: "request",
+    id,
+    sessionId,
+    toolName,
+    toolInput,
+    ...agentTypeOf(value.agentType),
+  };
 };
 
 const isKey = (key: Buffer) => key.length === KEY_BYTES;
@@ -143,7 +169,7 @@ const parseReply = (
     return undefined;
   }
   const { decision } = value;
-  if (decision !== "allow" && decision !== "deny") {
+  if (!isDecision(decision)) {
     return undefined;
   }
   const expected = sign(key, id, decision);
@@ -156,13 +182,20 @@ const parseReply = (
 /**
  * The documented decision: `behavior` alone (and a deny reason). Approving a
  * plan also echoes the hook's own `toolInput` unchanged and switches the
- * session (only) to accept-edits mode. The dashboard never denies a plan.
+ * session (only) to accept-edits mode. A plan is denied only when handed
+ * off: with a fixed message, and `interrupt` so the chat stops instead of
+ * carrying on in plan mode. A `handoff` of anything else is no decision.
  */
 const decisionFor = (
   decision: Decision,
   toolName: string,
   toolInput: unknown
 ) => {
+  if (decision === "handoff") {
+    return toolName === PLAN_TOOL
+      ? { behavior: "deny", message: HANDOFF_MESSAGE, interrupt: true }
+      : undefined;
+  }
   if (decision === "deny") {
     return { behavior: "deny", message: DENY_MESSAGE };
   }
@@ -177,17 +210,23 @@ const decisionFor = (
     : { behavior: "allow" };
 };
 
-/** What the hook prints for the prompt it read from its own stdin. */
+/** What the hook prints for the prompt it read from its own stdin, or
+ * `undefined` to print nothing (the prompt stays as Claude Code shows it). */
 const hookOutput = (
   decision: Decision,
   toolName: string,
   toolInput: unknown
-) => ({
-  hookSpecificOutput: {
-    hookEventName: "PermissionRequest",
-    decision: decisionFor(decision, toolName, toolInput),
-  },
-});
+) => {
+  const answer = decisionFor(decision, toolName, toolInput);
+  return answer === undefined
+    ? undefined
+    : {
+        hookSpecificOutput: {
+          hookEventName: "PermissionRequest",
+          decision: answer,
+        },
+      };
+};
 
 /** Reads newline-delimited JSON; gives up on a line over the cap. */
 const lineReader = (
