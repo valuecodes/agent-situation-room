@@ -96,9 +96,11 @@ Click a conversation to open it:
 - A chat from another folder resumes in a terminal tab in this window, with
   `claude --resume` run in its own folder, so it keeps that project's
   CLAUDE.md, memory and settings. If it already runs in a terminal of this
-  window, that tab comes to the front instead. Chat terminal tabs open in the
-  right-hand editor column (created when needed), so files stay on the left;
-  drag a tab anywhere else as with any editor.
+  window, that tab comes to the front instead. Each chat terminal tab opens
+  in a new editor column at the right (an empty column is used first), so
+  open chats show side by side; closing a chat's tab closes its column.
+  Drag a tab onto another column to stack chats as tabs when columns get
+  narrow.
 - A chat that is running in another window or terminal opens through **Open
   Project**, which switches to its window (or opens one), since resuming it
   again would run a second copy.
