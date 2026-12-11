@@ -63,6 +63,7 @@ describe("collectClaudeSessions", () => {
               name: "app-ea",
               status: "busy",
               startedAt: 100,
+              pid: 41,
             },
             // No message sent yet: no transcript.
             { cwd: "/work/app", sessionId: ID_C, status: "idle" },
@@ -87,6 +88,7 @@ describe("collectClaudeSessions", () => {
         status: "in-progress",
         statusDetail: undefined,
         live: true,
+        pid: 41,
         background: false,
       },
     ]);
@@ -100,7 +102,8 @@ describe("collectClaudeSessions", () => {
           ok: true,
           entries: [
             { cwd: "/w", sessionId: ID_A, kind: "background", status: "idle" },
-            { cwd: "/w", sessionId: ID_B, state: "stopped" },
+            // Not running: its process ID is not kept.
+            { cwd: "/w", sessionId: ID_B, state: "stopped", pid: 42 },
             { cwd: "/w", sessionId: ID_C, kind: "interactive", status: "idle" },
           ],
         }),
@@ -116,6 +119,7 @@ describe("collectClaudeSessions", () => {
       ])
     );
     expect(flags).toStrictEqual({ [ID_A]: true, [ID_B]: true, [ID_C]: false });
+    expect(snapshot.sessions.some((session) => "pid" in session)).toBe(false);
   });
 
   it("marks only working or blocked jobs as running, not a finished live one", async () => {

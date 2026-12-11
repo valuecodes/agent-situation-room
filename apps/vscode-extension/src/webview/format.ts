@@ -1,6 +1,6 @@
 import type { Bucket, Section } from "~/core/sections";
 import type { SessionStatus } from "~/core/types";
-import type { SessionRow } from "~/view/messages";
+import type { KeyedAction, SessionRow } from "~/view/messages";
 
 type Filters = { project: string };
 
@@ -184,10 +184,33 @@ const rowMeta = (
   if (row.statusDetail !== undefined && !detailIsStatus && !plan) {
     parts.push(row.statusDetail);
   }
-  if (row.open === "none" && row.openReason !== undefined) {
+  // A row that resumes in a terminal can be opened, so no reason it cannot.
+  if (
+    row.open === "none" &&
+    row.openReason !== undefined &&
+    !row.canResumeHere
+  ) {
     parts.push(row.openReason);
   }
   return parts;
+};
+
+/**
+ * What clicking the row does: attach to a background job, open the chat in
+ * the Claude Code panel, resume it in a terminal here, or open its project
+ * in a new window. Nothing when none of them is possible.
+ */
+const mainAction = (row: SessionRow): KeyedAction | undefined => {
+  if (row.background) {
+    return "attach";
+  }
+  if (row.open === "chat") {
+    return "open";
+  }
+  if (row.canResumeHere) {
+    return "resumeTerminal";
+  }
+  return row.open === "folder" ? "openFolder" : undefined;
 };
 
 /** Distinct projects as `[value, label]`, sorted by label. */
@@ -286,6 +309,7 @@ export {
   formatUntil,
   groupRows,
   isLongDetail,
+  mainAction,
   projectName,
   projectOptions,
   readViewState,

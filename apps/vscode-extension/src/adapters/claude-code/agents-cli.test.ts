@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   attachArgs,
+  isSessionId,
   parseAgentsJson,
   parseBackgrounded,
   planRunArgs,
+  resumeArgs,
   runAgentsCli,
   runPlanInBackground,
   runStop,
@@ -131,6 +133,27 @@ describe("background helpers", () => {
 
   it("stops by the short id", () => {
     expect(stopArgs(ID)).toStrictEqual(["stop", "d048917d"]);
+  });
+
+  it("resumes by the full id", () => {
+    expect(resumeArgs(ID)).toStrictEqual(["--resume", ID]);
+  });
+});
+
+describe("isSessionId", () => {
+  it("accepts a session ID in either case", () => {
+    expect(isSessionId(ID)).toBe(true);
+    expect(isSessionId(ID.toUpperCase())).toBe(true);
+  });
+
+  it.each([
+    ["a short id", "d048917d"],
+    ["a flag", "--dangerously-skip-permissions"],
+    ["a leading dash", `-${ID.slice(1)}`],
+    ["spaces", ` ${ID}`],
+    ["an empty string", ""],
+  ])("rejects %s", (_name, value) => {
+    expect(isSessionId(value)).toBe(false);
   });
 });
 

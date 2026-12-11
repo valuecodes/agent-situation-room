@@ -27,6 +27,8 @@ type AgentSession = {
   statusDetail?: string;
   /** The provider reports a running process for it right now. */
   live: boolean;
+  /** That process's ID, when reported (live sessions only). Never stored. */
+  pid?: number;
   /** Runs as a background session (outside any terminal or editor tab). */
   background?: boolean;
   /** A background job still working or blocked: it can be stopped. A
@@ -129,6 +131,18 @@ type AgentAdapter = {
   /** Optional: starts a new chat in this window's folder. Resolves to
    * whether one was started. */
   newChat?: () => Promise<boolean>;
+  /**
+   * Optional: chats in a terminal of this window, so a chat from another
+   * folder needs no window (or remote login) of its own.
+   */
+  terminal?: {
+    /** Whether `resume` may run for a chat from another folder. */
+    canResume: (session: AgentSession) => BackgroundCheck;
+    /** Resumes it in a terminal in its folder, or shows that terminal. */
+    resume: (session: AgentSession) => void;
+    /** Starts a new chat in a terminal in `folder`. */
+    newChat: (folder: string) => void;
+  };
   /** Optional: run a chat's plan as a background session, and attach to one. */
   background?: {
     attach: (session: AgentSession) => void;

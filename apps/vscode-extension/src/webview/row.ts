@@ -5,6 +5,7 @@ import {
   contextTooltip,
   contextUse,
   formatTokens,
+  mainAction,
   rowMeta,
   STATUS_LABELS,
   statusLabel,
@@ -33,6 +34,7 @@ const ICONS = {
   ],
   play: ["M5 3.5v9l7-4.5z"],
   stop: ["M4.5 4.5h7v7h-7z"],
+  window: ["M2.5 3.5h11v9h-11z", "M2.5 6h11"],
 } satisfies Record<string, string[]>;
 
 const icon = (name: keyof typeof ICONS, filled = false) => {
@@ -69,10 +71,21 @@ const iconButton = (
   return node;
 };
 
-/** Stop job, Run in background, Done, Snooze and Pin, shown on hover or
- * keyboard focus. */
+/** Open project, Stop job, Run in background, Done, Snooze and Pin, shown on
+ * hover or keyboard focus. */
 const renderActions = (row: SessionRow) => {
   const actions = el("div", "row-actions");
+  // Clicking resumes it in a terminal here; its own window stays one click away.
+  if (row.canResumeHere && row.open === "folder") {
+    actions.append(
+      iconButton(
+        "Open project in a new window",
+        "openFolder",
+        row,
+        icon("window")
+      )
+    );
+  }
   if (row.canStop) {
     actions.append(iconButton("Stop job", "stopJob", row, icon("stop")));
   }
@@ -136,27 +149,21 @@ const renderContext = (context: NonNullable<SessionRow["context"]>) => {
   return part;
 };
 
-/**
- * The title is the row's main action (Open Chat, Open Project, or Attach for
- * a background session), so it is a button; clicking elsewhere on the row
- * triggers it too (see main.ts). With nothing to open it is plain text and
- * the meta line says why.
- */
-const MAIN_ACTION: Record<SessionRow["open"], KeyedAction | undefined> = {
-  chat: "open",
-  folder: "openFolder",
-  none: undefined,
-};
-
 const REORDER_HINT = "Drag to reorder (Alt+↑/↓)";
 
 const TITLE_HINT: Partial<Record<KeyedAction, string>> = {
   open: "Open chat",
   attach: "Attach in a terminal",
+  resumeTerminal: "Resume in a terminal tab here",
 };
 
+/**
+ * The title is the row's main action (see `mainAction`), so it is a button;
+ * clicking elsewhere on the row triggers it too (see main.ts). With nothing
+ * to open it is plain text and the meta line says why.
+ */
 const renderTitle = (row: SessionRow, reorderable: boolean) => {
-  const action = row.background ? "attach" : MAIN_ACTION[row.open];
+  const action = mainAction(row);
   const hint = reorderable ? `\n${REORDER_HINT}` : "";
   if (action === undefined) {
     const title = el("span", "title", row.title);

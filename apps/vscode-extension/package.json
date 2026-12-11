@@ -64,10 +64,9 @@
       },
       {
         "command": "agentSituationRoom.newChat",
-        "title": "New Claude Code Chat",
+        "title": "New Claude Code Chat…",
         "category": "Agent Situation Room",
-        "icon": "$(add)",
-        "enablement": "workbenchState != empty"
+        "icon": "$(add)"
       },
       {
         "command": "agentSituationRoom.enableApprovals",

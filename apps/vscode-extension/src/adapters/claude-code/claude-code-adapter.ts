@@ -20,6 +20,10 @@ import {
 } from "~/adapters/claude-code/plan-file";
 import { isLiveEntry } from "~/adapters/claude-code/status";
 import {
+  createTerminalActions,
+  findTerminal,
+} from "~/adapters/claude-code/terminals";
+import {
   createTranscriptReader,
   resolveConfigDir,
 } from "~/adapters/claude-code/transcripts";
@@ -128,20 +132,6 @@ const openFolder = async (session: AgentSession) => {
     forceNewWindow: true,
   });
 };
-
-/** An open terminal this extension started with exactly these arguments. */
-const findTerminal = (shellArgs: string[]) =>
-  vscode.window.terminals.find((terminal) => {
-    if (terminal.exitStatus !== undefined) {
-      return false;
-    }
-    const options = terminal.creationOptions;
-    return (
-      "shellArgs" in options &&
-      Array.isArray(options.shellArgs) &&
-      options.shellArgs.join("\n") === shellArgs.join("\n")
-    );
-  });
 
 /**
  * `claude attach` in a terminal, reusing the one already attached to this
@@ -402,6 +392,7 @@ const createClaudeCodeAdapter = (
     open,
     openFolder,
     newChat,
+    terminal: createTerminalActions(host.subscriptions),
     background: createBackgroundActions({
       configDir,
       transcripts,
