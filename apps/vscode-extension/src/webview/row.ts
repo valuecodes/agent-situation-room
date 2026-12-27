@@ -1,5 +1,6 @@
 import type { KeyedAction, SessionRow } from "~/view/messages";
 import { renderApproval } from "~/webview/approval";
+import { renderComposer } from "~/webview/composer";
 import { el } from "~/webview/dom";
 import {
   contextTooltip,
@@ -18,6 +19,9 @@ type RowOptions = {
   showProject: boolean;
   /** Prompts whose long call the user expanded (by prompt id). */
   expandedApprovals: ReadonlySet<string>;
+  /** The row whose message box is open, its text and why it can't be
+   * sent (after a refused Send). */
+  composer?: { key: string; draft: string; error?: string };
 };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -72,6 +76,19 @@ const iconButton = (
   return node;
 };
 
+/** Opens or closes the row's message box, here in the webview (main.ts):
+ * nothing goes to the host until Send. */
+const composeButton = (row: SessionRow) => {
+  const label = "Send message: its next prompt, in the background";
+  const node = el("button", "icon-button");
+  node.type = "button";
+  node.dataset.compose = row.key;
+  node.title = label;
+  node.setAttribute("aria-label", `${label}: ${row.title}`);
+  node.append(icon("message"));
+  return node;
+};
+
 /** Open project, Send message, Stop job, Run in background, Done, Snooze
  * and Pin, shown on hover or keyboard focus. */
 const renderActions = (row: SessionRow) => {
@@ -90,14 +107,7 @@ const renderActions = (row: SessionRow) => {
     );
   }
   if (row.canMessage) {
-    actions.append(
-      iconButton(
-        "Send message…: its next prompt, in the background",
-        "sendMessage",
-        row,
-        icon("message")
-      )
-    );
+    actions.append(composeButton(row));
   }
   if (row.canStop) {
     actions.append(iconButton("Stop job", "stopJob", row, icon("stop")));
@@ -212,7 +222,13 @@ const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
   item.dataset.key = row.key;
   // A job still starting is not a session yet: nothing to move or act on.
   const placeholder = row.placeholder === true;
-  item.draggable = !placeholder;
+  const composer =
+    options.composer?.key === row.key && row.canMessage && !placeholder
+      ? options.composer
+      : undefined;
+  // Chromium blocks mouse selection in a text box inside a draggable
+  // element: the row does not drag while its message box is open.
+  item.draggable = !placeholder && composer === undefined;
   const line = el("div", "line");
   line.append(el("span", "dot"), renderTitle(row, item.draggable));
   if (!placeholder) {
@@ -251,6 +267,9 @@ const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
     const preview = el("div", "preview", row.preview);
     preview.title = row.preview;
     body.append(preview);
+  }
+  if (composer !== undefined) {
+    body.append(renderComposer(row, composer.draft, composer.error));
   }
   item.append(body);
   return item;

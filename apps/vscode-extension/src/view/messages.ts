@@ -1,10 +1,14 @@
+import { checkMessage } from "~/core/message-text";
 import type { Place } from "~/core/order";
 import type { Bucket, Recap, Section } from "~/core/sections";
 import type { PendingQuestion, SessionStatus } from "~/core/types";
 
 // Messages between the extension host and the dashboard webview. The webview
 // only ever sends a session key (and, to answer a permission prompt, that
-// prompt's id); the host resolves both against its own lists.
+// prompt's id); the host resolves both against its own lists. The one
+// exception is a message typed into a row's message box: its text is
+// checked here and again before sending, and goes to the CLI as one
+// argument. Conversation content: never stored or logged.
 
 type OpenAction = "chat" | "folder" | "none";
 
@@ -26,8 +30,11 @@ type SessionRow = {
   /** Not openable as a chat here, but it resumes in a terminal in this
    * window (or shows the terminal it already runs in). */
   canResumeHere: boolean;
-  /** A background session that can take a message as its next prompt. */
+  /** Takes a message as its next prompt, run in the background: a
+   * background session, or a chat no process runs (see `canMessage`). */
   canMessage: boolean;
+  /** A message to it is being sent now. */
+  sending: boolean;
   /** A job still starting: shown in its chat's place, with no actions. */
   placeholder?: boolean;
   /** Completed because the user marked it (so it can be reopened). */
@@ -87,7 +94,11 @@ type DashboardState = {
   updatedAt: number;
 };
 
-type HostMessage = { type: "state"; state: DashboardState };
+/** `messageSent`: the message typed for row `key` went out, so its box
+ * empties and closes; after a failed send it keeps the text. */
+type HostMessage =
+  | { type: "state"; state: DashboardState }
+  | { type: "messageSent"; key: string };
 
 type KeyedAction =
   | "open"
@@ -101,8 +112,7 @@ type KeyedAction =
   | "attach"
   | "resumeTerminal"
   | "runPlan"
-  | "stopJob"
-  | "sendMessage";
+  | "stopJob";
 
 type ReorderMessage = {
   type: "reorder";
@@ -126,8 +136,12 @@ type OpenPlanMessage = { type: "openPlan"; key: string; id: string };
  * background job, and stop that plan prompt. */
 type ShipPlanMessage = { type: "shipPlan"; key: string; id: string };
 
+/** Send `text`, typed into row `key`'s message box, as its next prompt. */
+type SendMessage = { type: "sendMessage"; key: string; text: string };
+
 type WebviewMessage =
   | { type: KeyedAction; key: string }
+  | SendMessage
   | ReorderMessage
   | AnswerMessage
   | OpenPlanMessage
@@ -148,7 +162,6 @@ const KEYED_ACTIONS = new Set<string>([
   "resumeTerminal",
   "runPlan",
   "stopJob",
-  "sendMessage",
 ]);
 const MAX_KEY_LENGTH = 200;
 
@@ -165,16 +178,25 @@ const parseWebviewMessage = (value: unknown): WebviewMessage | undefined => {
   if (typeof value !== "object" || value === null) {
     return undefined;
   }
-  const { type, key, target, place, id, decision } = value as {
+  const { type, key, target, place, id, decision, text } = value as {
     type?: unknown;
     key?: unknown;
     target?: unknown;
     place?: unknown;
     id?: unknown;
     decision?: unknown;
+    text?: unknown;
   };
   if (type === "refresh" || type === "ready") {
     return { type };
+  }
+  if (
+    type === "sendMessage" &&
+    isKey(key) &&
+    typeof text === "string" &&
+    checkMessage(text) === undefined
+  ) {
+    return { type, key, text };
   }
   if (
     type === "answerPermission" &&

@@ -152,9 +152,10 @@ type AgentAdapter = {
     /** Stops a running background session; its conversation is kept.
      * Resolves to whether it stopped. */
     stop: (session: AgentSession) => Promise<boolean>;
-    /** Continues a background session with `text` as its next prompt, in
-     * the background, stopping it first if it runs. Conversation content:
-     * never stored or logged. Resolves to whether it was sent. */
+    /** Continues a background session, or a chat no process runs, with
+     * `text` as its next prompt, in the background (a job is stopped first
+     * if it runs). Conversation content: never stored or logged. Resolves
+     * to whether it was sent. */
     sendMessage: (session: AgentSession, text: string) => Promise<boolean>;
     /** The title the started job is listed under. */
     jobTitle: (session: AgentSession) => string;

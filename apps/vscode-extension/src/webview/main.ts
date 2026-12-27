@@ -9,6 +9,7 @@ import type {
   WebviewMessage,
 } from "~/view/messages";
 import { approvalClick, isInApproval } from "~/webview/approval";
+import { createComposer } from "~/webview/compose";
 import { el, option } from "~/webview/dom";
 import {
   ALL,
@@ -61,6 +62,12 @@ toolbar.append(projectSelect);
 const errorBox = el("div", "errors");
 const sections = el("div", "sections");
 app.append(toolbar, errorBox, sections);
+const composer = createComposer({
+  sections,
+  rows: () => state?.rows,
+  post: (message) => api.postMessage(message),
+  render: () => requestRender(),
+});
 
 /** A section header's count badge; a color class gets its tint and dot. */
 const countBadge = (text: string, colorClass?: string) =>
@@ -167,6 +174,7 @@ const renderSections = (rows: SessionRow[], now: number) => {
           filters.project === ALL ||
           (filters.project === CURRENT && state?.currentProject === undefined),
         expandedApprovals,
+        composer: composer.current(),
       };
       list.append(...group.rows.map((row) => renderRow(row, now, options)));
       details.append(summary, list);
@@ -187,10 +195,12 @@ const render = () => {
   errorBox.replaceChildren(
     ...state.errors.map((error) => el("div", "error", error))
   );
+  const restoreComposer = composer.beforeRender(state.rows);
   renderSections(
     filterByProject(state.rows, filters.project, state.currentProject),
     Date.now()
   );
+  restoreComposer();
   // Keep the keyboard on the row just moved with Alt+Up/Down, unless focus
   // went somewhere else meanwhile (the rebuild leaves it on the body).
   if (focusKey !== undefined) {
@@ -214,7 +224,7 @@ let dragging: { key: string; item: HTMLElement } | undefined;
 let drop: { target: string; place: Place } | undefined;
 let pending = false;
 
-const isBusy = () => pointerDown || dragging !== undefined;
+const isBusy = () => pointerDown || dragging !== undefined || composer.busy();
 
 const requestRender = () => {
   if (isBusy()) {
@@ -288,6 +298,9 @@ const actionTarget = (node: EventTarget | null): HTMLElement | null => {
 };
 
 sections.addEventListener("click", (event) => {
+  if (composer.click(event.target)) {
+    return;
+  }
   const approval = approvalClick(event.target);
   if (approval?.kind === "toggle") {
     if (!expandedApprovals.delete(approval.id)) {
@@ -438,6 +451,10 @@ sections.addEventListener("keydown", (event) => {
 let lastContent = "";
 
 globalThis.addEventListener("message", (event: MessageEvent<unknown>) => {
+  if (composer.received(event.data)) {
+    requestRender();
+    return;
+  }
   const data = event.data as { type?: unknown; state?: DashboardState } | null;
   if (data?.type !== "state" || data.state === undefined) {
     return;

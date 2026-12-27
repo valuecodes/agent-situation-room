@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 
 import {
+  isSessionId,
   messageArgs,
   runAgentsCli,
   runMessage,
@@ -36,6 +37,10 @@ const sendJobMessage = async (
   session: AgentSession,
   text: string
 ): Promise<boolean> => {
+  // Only the full ID continues the conversation itself.
+  if (!isSessionId(session.sessionId)) {
+    return false;
+  }
   const claudePath = readClaudePath();
   const before = await entriesOf(claudePath, session);
   // Unknown status: it could be mid-turn, and stopping it unasked would
@@ -46,10 +51,19 @@ const sendJobMessage = async (
     );
     return false;
   }
-  // The user confirmed interrupting only if the row showed it working.
+  // A chat that is not a background job is messaged only while nothing
+  // runs it: never stop a chat someone has open in a panel or terminal.
+  if (session.background !== true && before.some(isLiveEntry)) {
+    void vscode.window.showWarningMessage(
+      `"${session.title}" is running now, so nothing was sent. Type into the chat itself.`
+    );
+    return false;
+  }
+  // Its message box says sending stops a turn only when the row showed it
+  // working: interrupt only then.
   if (before.some(isWorking) && session.jobRunning !== true) {
     void vscode.window.showWarningMessage(
-      `"${session.title}" started working since the dashboard last looked, so nothing was sent. Send again to stop its turn and send.`
+      `"${session.title}" started working since the dashboard last looked, so nothing was sent. Send again to stop its current turn and send.`
     );
     return false;
   }
@@ -83,7 +97,7 @@ const sendJobMessage = async (
   if (outcome.kind === "copy") {
     const id = outcome.id === undefined ? "" : ` (${outcome.id})`;
     void vscode.window.showErrorMessage(
-      `Claude Code started a copy${id} instead of continuing this job. Stop the copy from its row if you don't want it.`
+      `Claude Code started a copy${id} instead of continuing this conversation. Stop the copy from its row if you don't want it.`
     );
     return false;
   }

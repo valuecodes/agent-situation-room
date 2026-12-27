@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SessionRow } from "~/view/messages";
 import {
+  composerHint,
   contextTooltip,
   contextUse,
   filterByProject,
@@ -30,11 +31,30 @@ const row = (fields: Partial<SessionRow>): SessionRow => ({
   canStop: false,
   canResumeHere: false,
   canMessage: false,
+  sending: false,
   manuallyCompleted: false,
   open: "chat",
   bucket: "attention",
   section: "active",
   ...fields,
+});
+
+describe("composerHint", () => {
+  it("says a working job's turn is stopped, since nothing asks first", () => {
+    expect(composerHint(row({ background: true, canStop: true }))).toMatch(
+      /^Stops its current turn first/
+    );
+  });
+
+  it("says an idle job continues in the background", () => {
+    expect(composerHint(row({ background: true }))).toMatch(
+      /^Continues the job/
+    );
+  });
+
+  it("says a chat becomes a background job", () => {
+    expect(composerHint(row({}))).toMatch(/becomes a background job\.$/);
+  });
 });
 
 describe("mainAction", () => {
