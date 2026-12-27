@@ -29,9 +29,9 @@ version with `claude agents`, e.g. 2.1.318+) on the extension host's PATH.
    `agentSituationRoom.claudePath`.
 
 It reads parts of your Claude Code transcripts to show titles and previews; see
-[Settings](#settings) to turn that off. Dashboard approvals are not available
-on Windows, and Remote SSH is not yet tested end to end; see
-[Limitations](#limitations).
+[Settings](#settings) to turn that off. It works over
+Remote SSH: install it on the remote host, where `claude` runs. Dashboard
+approvals are not available on Windows; see [Limitations](#limitations).
 
 ## How it fits in
 
@@ -423,8 +423,6 @@ remote window.
   it runs, so with another such hook installed, that hook's own answer takes
   effect only once the dashboard has answered or stopped waiting (up to 5
   minutes); answering in the chat is not held up.
-- **Remote SSH** is designed for (the extension runs on the remote host) but not
-  yet tested end to end.
 
 ## Feedback and source
 
