@@ -17,6 +17,7 @@ import {
 import { sendJobMessage } from "~/adapters/claude-code/job-message";
 import {
   checkPlanFile,
+  foldersWithShipFeature,
   hasShipFeature,
 } from "~/adapters/claude-code/plan-file";
 import { isLiveEntry } from "~/adapters/claude-code/status";
@@ -157,13 +158,16 @@ type BackgroundDeps = {
   transcripts: TranscriptReader;
   /** Transcript reading is allowed (`history.enabled`). */
   readsTranscripts: () => boolean;
+  /** `/ship-feature` existed for this folder as of the last refresh. */
+  hasShipCommand: (projectPath: string) => boolean;
 };
 
 /** The job's `--name`, also its title in the dashboard and in `claude agents`. */
 const jobName = (session: AgentSession) =>
   `Ship: ${session.title}`.slice(0, 60);
 
-/** A plan runs from any chat with a known folder, open or not. */
+/** A plan runs from any chat with a known folder, open or not, where the
+ * user has a `/ship-feature` command: it does not come with Claude Code. */
 const canRunPlan = (
   session: AgentSession,
   deps: BackgroundDeps
@@ -179,6 +183,9 @@ const canRunPlan = (
       ok: false,
       reason: "Finding the chat's plan needs transcript reading (history).",
     };
+  }
+  if (!deps.hasShipCommand(session.projectPath)) {
+    return { ok: false, reason: "No /ship-feature command found." };
   }
   return { ok: true };
 };
@@ -361,6 +368,7 @@ const createClaudeCodeAdapter = (
     log: host.log,
   });
   host.subscriptions.push(approvals);
+  let shipFolders = new Set<string>();
   return {
     watch: (onActivity) =>
       watchActivity(configDir, onActivity, transcripts.invalidate),
@@ -379,6 +387,10 @@ const createClaudeCodeAdapter = (
           },
         },
         remembered
+      );
+      shipFolders = await foldersWithShipFeature(
+        configDir,
+        snapshot.sessions.flatMap(({ projectPath }) => projectPath ?? [])
       );
       if (snapshot.error === undefined) {
         const live = new Map(
@@ -399,6 +411,7 @@ const createClaudeCodeAdapter = (
       configDir,
       transcripts,
       readsTranscripts: () => settings().historyEnabled,
+      hasShipCommand: (projectPath) => shipFolders.has(projectPath),
     }),
     approvals: approvals.approvals,
   };

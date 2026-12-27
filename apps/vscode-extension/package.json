@@ -3,14 +3,32 @@
   "displayName": "Agent Situation Room",
   "description": "A local dashboard of your coding agent conversations (Claude Code first): status, project and last activity, with a jump back to the native chat.",
   "version": "0.1.0",
-  "private": true,
-  "publisher": "local",
+  "preview": true,
+  "publisher": "valuecodes",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/valuecodes/agent-situation-room.git",
+    "directory": "apps/vscode-extension"
+  },
+  "homepage": "https://github.com/valuecodes/agent-situation-room#readme",
+  "bugs": {
+    "url": "https://github.com/valuecodes/agent-situation-room/issues"
+  },
+  "icon": "media/icon.png",
+  "keywords": [
+    "agents",
+    "ai",
+    "claude",
+    "claude code",
+    "dashboard"
+  ],
   "type": "module",
   "engines": {
     "vscode": "^1.100.0"
   },
   "categories": [
+    "AI",
     "Other"
   ],
   "extensionKind": [
@@ -142,7 +160,7 @@
     "dev": "node esbuild.config.ts --watch",
     "typecheck": "tsc -p tsconfig.json && tsc -p src/webview/tsconfig.json && tsc -p tsconfig.node.json",
     "test": "vitest run",
-    "package": "pnpm build && node stage-vsix.ts && cd dist/vsix && vsce package --no-dependencies --allow-missing-repository -o ../agent-situation-room.vsix",
+    "package": "pnpm build && node stage-vsix.ts && cd dist/vsix && vsce package --no-dependencies -o ../agent-situation-room.vsix",
     "install-local": "pnpm package && code --install-extension dist/agent-situation-room.vsix --force",
     "clean": "rm -rf .turbo node_modules .cache dist"
   },

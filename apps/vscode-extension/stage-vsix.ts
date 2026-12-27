@@ -12,7 +12,7 @@ const manifest = JSON.parse(await readFile("package.json", "utf8")) as Record<
 >;
 delete manifest.devDependencies;
 delete manifest.scripts;
-manifest.files = ["dist", "media", "README.md", "LICENSE"];
+manifest.files = ["dist", "media", "README.md", "CHANGELOG.md", "LICENSE"];
 
 await rm(STAGE, { recursive: true, force: true });
 await mkdir(`${STAGE}/dist`, { recursive: true });
@@ -26,5 +26,6 @@ await Promise.all([
   cp("dist/permission-hook.cjs", `${STAGE}/dist/permission-hook.cjs`),
   cp("media", `${STAGE}/media`, { recursive: true }),
   cp("README.md", `${STAGE}/README.md`),
+  cp("CHANGELOG.md", `${STAGE}/CHANGELOG.md`),
   cp(new URL("../../LICENSE", import.meta.url), `${STAGE}/LICENSE`),
 ]);

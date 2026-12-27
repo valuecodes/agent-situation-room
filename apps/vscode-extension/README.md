@@ -4,6 +4,37 @@ A local VS Code dashboard for your coding agent conversations. It lists every
 Claude Code conversation it can find, with its project, last activity and
 status. Click a conversation to jump back to its native Claude Code chat tab.
 
+**Preview.** An unofficial, independent extension: not affiliated with,
+endorsed by or supported by Anthropic. Claude and Claude Code are trademarks of
+Anthropic.
+
+- **See what needs you:** which chats wait for permission, an answer or a
+  review, across every project, with a badge on the activity bar.
+- **Pick up where you were:** open or resume a chat with one click, and pin,
+  snooze, reorder or finish the rest.
+- **Follow background jobs:** attach to them, message them or stop them.
+- **Answer from the dashboard (opt-in):** allow or deny permission prompts and
+  approve plans.
+- **Local only:** no network connections of its own and no telemetry.
+
+## Get started
+
+You need VS Code 1.100+, the Claude Code extension, and the `claude` CLI (a
+version with `claude agents`, e.g. 2.1.318+) on the extension host's PATH.
+
+1. Install the extension and open **Agent Situation Room** from the activity
+   bar.
+2. Send a message in a Claude Code chat: its row appears within a few seconds.
+3. If a warning says the CLI could not be run, set
+   `agentSituationRoom.claudePath`.
+
+It reads parts of your Claude Code transcripts to show titles and previews; see
+[Settings](#settings) to turn that off. Dashboard approvals are not available
+on Windows, and Remote SSH is not yet tested end to end; see
+[Limitations](#limitations).
+
+## How it fits in
+
 It is a situation room, not a replacement: questions and all coding work stay
 in the original Claude Code chat. Permission prompts and plan approvals do too,
 unless you turn on [dashboard approvals](#dashboard-approvals) to answer one at
@@ -117,7 +148,8 @@ conversation:
   you confirm, it starts a background session named `Ship: <title>` in its
   own worktree and branch, and that job's row takes the chat's place. Shown
   for chats that are not background sessions themselves, in a known folder,
-  with `history.enabled` on (it finds the plan file there).
+  with `history.enabled` on (it finds the plan file there), when you have a
+  [`/ship-feature` command](#the-ship-feature-command).
 - **Stop job** stops a background job that is still working or blocked, after
   you confirm, and moves it to Done. Its conversation is kept: attach to
   resume it.
@@ -138,6 +170,16 @@ conversation:
 
 There is no "Scheduled" count: Claude Code's scheduled tasks are not available
 through any documented local interface.
+
+### The ship-feature command
+
+`/ship-feature` is not part of Claude Code or of this extension: it is a command
+you write yourself. The two buttons that use it stay hidden until it exists as
+`commands/ship-feature.md` or `skills/ship-feature/SKILL.md`, in `~/.claude` or
+in the project's `.claude`. It gets the plan file's path as its argument and
+runs in auto permission mode, so it decides what shipping means: for example,
+make a worktree and branch, implement the plan, run the checks and open a pull
+request.
 
 ## Dashboard approvals
 
@@ -177,11 +219,10 @@ first few lines, with:
   chat's plan prompt so the chat does not implement the plan too: Claude is
   told the plan went to a background job and stops ("Rejected Claude's plan"
   in the chat). The plan's tabs close and the chat moves to Done, with the
-  job's row in its place. If the job does not start (for example, no
-  `/ship-feature` command in `~/.claude/commands` or the project's
-  `.claude/commands`), or a job of the same name is already running, the
+  job's row in its place. If the job does not start, or a job of the same name is already running, the
   prompt is left as it was. Shown for chats that are not background sessions
-  themselves, with `history.enabled` on (it finds the plan file there).
+  themselves, with `history.enabled` on (it finds the plan file there), when
+  you have a [`/ship-feature` command](#the-ship-feature-command).
 - **Open Plan** brings Claude Code's own plan tab to the front, where you can
   comment on the plan. When that tab is not open (for example, a chat in the
   terminal), it opens the plan file in VS Code's Markdown preview instead.
@@ -272,31 +313,6 @@ and changes Claude Code's user settings only when you turn
 [dashboard approvals](#dashboard-approvals) on or off, and adds no hooks unless
 you do.
 
-## Install
-
-Requirements: VS Code 1.100+, the Claude Code extension, and the `claude` CLI
-(a version with `claude agents`, e.g. 2.1.318+) on the extension host's PATH.
-
-```bash
-pnpm install
-pnpm install-extension
-```
-
-`install-extension` builds and packages the `.vsix`
-(`dist/agent-situation-room.vsix`), then runs `code --install-extension --force`,
-so it also replaces an installed copy of the same version. Run **Developer: Reload
-Window** and open **Agent Situation Room** from the activity bar.
-
-Run it from a git worktree to install that worktree's code instead. The install
-replaces the extension in every window on the host, so the last tree installed
-wins. To try a change without replacing the installed copy, use the **Run Agent
-Situation Room** launch configuration (F5). In Claude Code, `/install-extension`
-runs the install for the current worktree and checks that the installed build
-matches.
-
-In a Remote SSH (or WSL) window, run it from that window's terminal so it
-installs on the remote host, next to `claude` and `~/.claude`.
-
 ## Settings
 
 | Setting                                  | Default  | Notes                                                                                                                  |
@@ -352,82 +368,6 @@ In a Remote (WSL or SSH) window, change this setting and `claudePath` on the
 **Remote** tab of the Settings editor (or **Preferences: Open Remote Settings
 (JSON)**): VS Code does not apply local User values for machine settings to a
 remote window.
-
-## Develop and test
-
-```bash
-pnpm --filter agent-situation-room build      # bundle to dist/
-pnpm --filter agent-situation-room dev        # rebuild on change
-pnpm --filter agent-situation-room test       # Vitest unit tests
-pnpm --filter agent-situation-room typecheck
-```
-
-Press **F5** with the **Run Agent Situation Room** launch configuration to open
-an Extension Development Host. Manual checks, each an action and what to
-expect:
-
-**Rows and status**
-
-1. Open a new Claude Code chat: no row appears. Send a prompt: within a couple
-   of seconds a row titled with the prompt shows **In progress**, then
-   **Ready for review**, and the title switches to Claude Code's own.
-2. That row shows a time in status, a preview of Claude's last line and a
-   context gauge.
-3. Ask for a command that needs approval: **Permission required** and a badge.
-4. Have Claude ask you a question: **Question asked**, and the row lists each
-   question with its options as chips. Nothing there answers it.
-5. Set `claudePath` to a bad path in user settings: a warning appears and rows
-   show **Unknown**.
-6. Turn `history.enabled` off: rows show default names, with no preview, no
-   gauge and no ▶.
-
-**Opening**
-
-7. Clicking the row (**Open Chat**) focuses an open tab and resumes a closed one.
-8. A session from another folder shows **Open Project**.
-9. The **+** button opens a new chat; it is listed after its first prompt.
-
-**Organising**
-
-10. **Done**, then send a new prompt: the row reopens.
-11. **Snooze…** → 1 hour moves it to Snoozed; **Wake** brings it back.
-12. **Pin** moves it to Pinned; **Unpin** returns it.
-13. Drag a row, and press **Alt+↑** / **Alt+↓** on a focused one: it moves, and
-    the order survives **Developer: Reload Window**.
-14. Click a tile: only its rows show and reordering is off; click it again to
-    show everything. **All projects** in the project filter shows other
-    folders' rows with their project.
-
-**Background jobs**
-
-15. **▶ Run in background** on a chat whose plan is written, then confirm: a
-    `Ship: <title>` row takes its place.
-16. Click that row: it attaches in a terminal; click again: the same terminal
-    comes to the front.
-17. **Stop job**, then confirm: the job stops and moves to Done. Then
-    **Send message…** on it with a short message: the row leaves Done and runs
-    again under the same id, and attaching shows the message and its reply.
-
-**Dashboard approvals** (start the test chat with
-`claude --permission-mode default`: a chat in auto mode gets no prompts)
-
-18. **Agent Situation Room: Turn On Dashboard Approvals** shows the settings
-    entry before adding it.
-19. A Bash prompt shows the call with **Allow** and **Deny**, and each answers
-    it. A call longer than about eight lines is folded, and **Allow** works
-    only after **Show all**.
-20. A subagent's prompt shows on its chat's row, labelled with the agent.
-21. Answer a prompt in the chat instead: the row's buttons go within about a
-    second.
-22. Have Claude finish a plan in plan mode: the row reads **Plan approval**.
-    **Open Plan** brings Claude Code's plan tab to the front (for a chat in
-    the terminal, the Markdown preview).
-23. **Approve**: the chat switches to accept edits and starts implementing,
-    the plan tabs close and the chat opens.
-24. With a new plan, **Ship in Background**, then confirm: the chat says
-    "Rejected Claude's plan" and moves to Done, and the job's row appears.
-25. **Turn Off Dashboard Approvals** removes the entry from
-    `~/.claude/settings.json`.
 
 ## Limitations
 
@@ -485,4 +425,8 @@ expect:
   minutes); answering in the chat is not held up.
 - **Remote SSH** is designed for (the extension runs on the remote host) but not
   yet tested end to end.
-- The `.vsix` is unsigned and meant for local installation only.
+
+## Feedback and source
+
+Report issues and read the source on
+[GitHub](https://github.com/valuecodes/agent-situation-room). MIT licensed.
