@@ -31,6 +31,7 @@ import {
 } from "~/adapters/claude-code/transcripts";
 import type { TranscriptReader } from "~/adapters/claude-code/transcripts";
 import { isSamePath } from "~/core/paths";
+import type { BackgroundMode } from "~/core/permission-modes";
 import type {
   ActivityKind,
   AgentAdapter,
@@ -201,6 +202,7 @@ const canRunPlan = (
  */
 const runPlan = async (
   session: AgentSession,
+  mode: BackgroundMode,
   deps: BackgroundDeps
 ): Promise<PlanRun> => {
   const { projectPath } = session;
@@ -253,7 +255,7 @@ const runPlan = async (
   const result = await runPlanInBackground(
     claudePath,
     projectPath,
-    planRunArgs(name, planFile)
+    planRunArgs(name, planFile, mode)
   );
   if (!result.ok) {
     const cli = await runAgentsCli(claudePath);
@@ -295,7 +297,8 @@ const stop = async (session: AgentSession): Promise<boolean> => {
 const createBackgroundActions = (deps: BackgroundDeps) => ({
   attach,
   canRunPlan: (session: AgentSession) => canRunPlan(session, deps),
-  runPlan: (session: AgentSession) => runPlan(session, deps),
+  runPlan: (session: AgentSession, mode: BackgroundMode) =>
+    runPlan(session, mode, deps),
   stop,
   sendMessage: sendJobMessage,
   jobTitle: jobName,

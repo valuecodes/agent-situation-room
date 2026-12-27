@@ -4,6 +4,7 @@ import {
   attachArgs,
   isSessionId,
   messageArgs,
+  modeArgs,
   parseAgentsJson,
   parseBackgrounded,
   parseMessageOutcome,
@@ -100,7 +101,9 @@ describe("parseAgentsJson", () => {
 
 describe("background helpers", () => {
   it("ships a plan in a fresh background session, prompt last", () => {
-    expect(planRunArgs("Ship: x", "/c/plans/soft-rabbit.md")).toStrictEqual([
+    expect(
+      planRunArgs("Ship: x", "/c/plans/soft-rabbit.md", "auto")
+    ).toStrictEqual([
       "--bg",
       "--name",
       "Ship: x",
@@ -108,7 +111,18 @@ describe("background helpers", () => {
       "auto",
       "/ship-feature /c/plans/soft-rabbit.md",
     ]);
-    expect(planRunArgs("n", "/p.md")).not.toContain("--worktree");
+    expect(planRunArgs("n", "/p.md", "auto")).not.toContain("--worktree");
+  });
+
+  it("runs the job in the configured mode", () => {
+    expect(planRunArgs("n", "/p.md", "bypassPermissions")).toStrictEqual([
+      "--bg",
+      "--name",
+      "n",
+      "--permission-mode",
+      "bypassPermissions",
+      "/ship-feature /p.md",
+    ]);
   });
 
   it("reads the short id of a started job", () => {
@@ -122,7 +136,7 @@ describe("background helpers", () => {
     const result = await runPlanInBackground(
       "/nonexistent/claude-binary",
       process.cwd(),
-      planRunArgs("n", "/p.md")
+      planRunArgs("n", "/p.md", "auto")
     );
     expect(result).toMatchObject({ ok: false, timedOut: false });
     expect(!result.ok && result.error).toContain(
@@ -262,5 +276,21 @@ describe("runAgentsCli", () => {
     expect(!result.ok && result.error).toContain(
       "agentSituationRoom.claudePath"
     );
+  });
+});
+
+describe("modeArgs", () => {
+  it("passes a picked mode and nothing without one", () => {
+    expect(modeArgs("plan")).toStrictEqual(["--permission-mode", "plan"]);
+    expect(modeArgs(undefined)).toStrictEqual([]);
+  });
+
+  it("goes after the resume arguments, which find the chat's terminal", () => {
+    expect([...resumeArgs("s"), ...modeArgs("auto")]).toStrictEqual([
+      "--resume",
+      "s",
+      "--permission-mode",
+      "auto",
+    ]);
   });
 });

@@ -1,5 +1,7 @@
 // Provider-agnostic model shared by the core, the adapters and the view.
 
+import type { BackgroundMode, PermissionMode } from "~/core/permission-modes";
+
 type SessionStatus =
   | "in-progress"
   | "question"
@@ -43,6 +45,8 @@ type AgentSession = {
   questions?: PendingQuestion[];
   /** Context window use as of its last reply. */
   context?: ContextUse;
+  /** The permission mode it ran in as of its last prompt. */
+  permissionMode?: PermissionMode;
 };
 
 /** One question of a pending `AskUserQuestion`, capped for the row. */
@@ -138,17 +142,19 @@ type AgentAdapter = {
   terminal?: {
     /** Whether `resume` may run for a chat from another folder. */
     canResume: (session: AgentSession) => BackgroundCheck;
-    /** Resumes it in a terminal in its folder, or shows that terminal. */
-    resume: (session: AgentSession) => void;
-    /** Starts a new chat in a terminal in `folder`. */
-    newChat: (folder: string) => void;
+    /** Resumes it in a terminal in its folder, or shows that terminal.
+     * `mode` sets its permission mode; without it, it keeps its own. */
+    resume: (session: AgentSession, mode?: PermissionMode) => void;
+    /** Starts a new chat in a terminal in `folder`, in `mode` if given. */
+    newChat: (folder: string, mode?: PermissionMode) => void;
   };
   /** Optional: run a chat's plan as a background session, and attach to one. */
   background?: {
     attach: (session: AgentSession) => void;
     /** Ship the chat's plan in a fresh background session. */
     canRunPlan: (session: AgentSession) => BackgroundCheck;
-    runPlan: (session: AgentSession) => Promise<PlanRun>;
+    /** Runs it in `mode`: the one the user confirmed. */
+    runPlan: (session: AgentSession, mode: BackgroundMode) => Promise<PlanRun>;
     /** Stops a running background session; its conversation is kept.
      * Resolves to whether it stopped. */
     stop: (session: AgentSession) => Promise<boolean>;

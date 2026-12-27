@@ -130,12 +130,16 @@ const fromRemembered = (
 const transcriptTitle = (meta: TranscriptMeta) =>
   meta.customTitle ?? meta.generatedTitle;
 
-/** The preview and context size a transcript offers: what a blocked session
- * waits on, else its last reply. Shown only, never stored. */
+/** The preview, context size and permission mode a transcript offers: the
+ * preview is what a blocked session waits on, else its last reply. Shown
+ * only, never stored. */
 const transcriptDetails = (
   meta: TranscriptMeta,
   status: SessionStatus
-): Pick<AgentSession, "preview" | "questions" | "context"> => {
+): Pick<
+  AgentSession,
+  "preview" | "questions" | "context" | "permissionMode"
+> => {
   const waiting = status === "permission" || status === "question";
   const preview = (waiting ? meta.pending : undefined) ?? meta.lastText;
   // Only while it waits for an answer: a question it is no longer asking
@@ -145,6 +149,9 @@ const transcriptDetails = (
     ...(preview === undefined ? {} : { preview }),
     ...(questions === undefined ? {} : { questions }),
     ...(meta.context === undefined ? {} : { context: meta.context }),
+    ...(meta.permissionMode === undefined
+      ? {}
+      : { permissionMode: meta.permissionMode }),
   };
 };
 

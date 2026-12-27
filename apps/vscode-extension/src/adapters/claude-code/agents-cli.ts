@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
 
+import type { BackgroundMode, PermissionMode } from "~/core/permission-modes";
+
 /**
  * One entry of `claude agents --json` (documented at
  * code.claude.com/docs/en/agent-view). Only the fields this extension uses
@@ -150,6 +152,11 @@ const isSessionId = (value: string): boolean => UUID_PATTERN.test(value);
  * folder the CLI starts in, so run it from the chat's own folder. */
 const resumeArgs = (sessionId: string): string[] => ["--resume", sessionId];
 
+/** Starts or resumes an interactive chat in `mode`. A background job keeps
+ * its saved options instead: there the flag would start a copy. */
+const modeArgs = (mode: PermissionMode | undefined): string[] =>
+  mode === undefined ? [] : ["--permission-mode", mode];
+
 /** `claude stop` takes the same short id; the conversation is kept. */
 const stopArgs = (sessionId: string): string[] => [
   "stop",
@@ -193,12 +200,16 @@ const BACKGROUNDED_PATTERN = /backgrounded · ([0-9a-f]{8})\b/;
  * the job sees only the plan. `/ship-feature` makes its own git worktree,
  * so no `--worktree` here. The command is one argv entry starting with `/`.
  */
-const planRunArgs = (name: string, planFile: string): string[] => [
+const planRunArgs = (
+  name: string,
+  planFile: string,
+  mode: BackgroundMode
+): string[] => [
   "--bg",
   "--name",
   name,
   "--permission-mode",
-  "auto",
+  mode,
   `/ship-feature ${planFile}`,
 ];
 
@@ -339,6 +350,7 @@ export {
   attachArgs,
   isSessionId,
   messageArgs,
+  modeArgs,
   parseAgentsJson,
   parseBackgrounded,
   parseMessageOutcome,

@@ -91,7 +91,8 @@ Each conversation has a status:
 Each conversation takes up to three lines:
 
 1. Its status dot and title.
-2. Its status, a time, other details, and a context gauge.
+2. Its status, a time, other details, its permission mode, and a context
+   gauge.
 3. A preview of what it is doing.
 
 The time on the second line depends on whether the session is running. For a
@@ -103,13 +104,19 @@ The context gauge is a small bar plus the token count (e.g. `96k`), like
 Claude Code's own indicator. It turns orange at 70% of the window and red at
 90%.
 
+The permission mode (for example "Plan mode" or "Auto mode") is the one the
+chat ran in as of its last prompt: Claude Code records it with each prompt,
+so a Shift+Tab change shows once you send the next one. Plan mode is tinted
+blue.
+
 The preview line shows the pending question or tool call (e.g.
 `Bash: pnpm test`) while Claude waits on you. Otherwise it shows the last line
 Claude wrote. While Claude waits for an answer to a question, the row lists
 every question instead, each with its options as small chips (up to four,
 then "+N more") and whether more than one can be picked. That is for reading
 only: you answer in the chat, and clicking the row opens it. The preview, the
-questions and the gauge need `history.enabled` (see [Settings](#settings)).
+questions, the permission mode and the gauge need `history.enabled` (see
+[Settings](#settings)).
 
 The project shows only when **All projects** is selected. A conversation whose
 status is unknown shows why instead of its status (for example "Not
@@ -118,8 +125,9 @@ running").
 The **+** button in the view title asks where to start a new Claude Code chat.
 This window's folder opens it in the Claude Code chat panel. Any other folder
 that has chats, or one you pick with **Browse…**, starts `claude` in a
-terminal tab in that folder. A new chat is listed once you send its first
-message.
+terminal tab in that folder, in the permission mode you pick next (**Your
+default** passes none). The chat panel keeps the mode its own settings give:
+its link takes none. A new chat is listed once you send its first message.
 
 Click a conversation to open it:
 
@@ -145,6 +153,20 @@ conversation:
 - **Open project in a new window**, for a chat that resumes in a terminal
   here and is not running: the previous behavior, a window of its own with
   the chat panel.
+- **Resume in a mode…**, for a chat that is not running and not a background
+  job: pick a permission mode, and the chat resumes in a terminal tab here
+  with `claude --resume <session id> --permission-mode <mode>`, from any
+  folder. **Keep its mode** passes none, and Claude Code resumes it in the
+  mode it last ran in. A running chat changes mode only in the chat
+  (Shift+Tab): Claude Code has no command that changes it from outside. A
+  background job keeps the options it was started with: a mode passed when
+  waking it would start a copy instead.
+- Both mode pickers (this one and **+**) also offer **Bypass permissions**,
+  last and marked with a warning. Picking it asks you to confirm every time:
+  Claude then runs every command and edit without asking and with no
+  classifier review, and only your deny rules and a few built-in checks still
+  apply. Claude Code's docs advise it only in an isolated container or VM
+  without internet access, and refuse it as root.
 - **▶ Run in background** ships the chat's plan with `/ship-feature`: after
   you confirm, it starts a background session named `Ship: <title>` in its
   own worktree and branch, and that job's row takes the chat's place. Shown
@@ -190,7 +212,8 @@ through any documented local interface.
 you write yourself. The two buttons that use it stay hidden until it exists as
 `commands/ship-feature.md` or `skills/ship-feature/SKILL.md`, in `~/.claude` or
 in the project's `.claude`. It gets the plan file's path as its argument and
-runs in auto permission mode, so it decides what shipping means: for example,
+runs in the mode set by `background.permissionMode` (auto by default; see
+[Settings](#settings)), so it decides what shipping means: for example,
 make a worktree and branch, implement the plan, run the checks and open a pull
 request.
 
@@ -228,7 +251,7 @@ first few lines, with:
   any preview Open Plan opened) and opens the chat.
 - **Ship in Background** carries the plan out with `/ship-feature` instead,
   like the row's [▶ Run in background](#what-it-shows), running
-  `/ship-feature <plan file>` in auto mode. Once that job has started, it answers the
+  `/ship-feature <plan file>` in the `background.permissionMode` mode. Once that job has started, it answers the
   chat's plan prompt so the chat does not implement the plan too: Claude is
   told the plan went to a background job and stops ("Rejected Claude's plan"
   in the chat). The plan's tabs close and the chat moves to Done, with the
@@ -328,14 +351,23 @@ you do.
 
 ## Settings
 
-| Setting                                  | Default  | Notes                                                                                                                  |
-| ---------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `agentSituationRoom.claudePath`          | `claude` | User (machine) setting only. Workspace values are ignored, so a repository cannot choose what runs.                    |
-| `agentSituationRoom.pollIntervalSeconds` | `15`     | Refresh interval while visible (2–300).                                                                                |
-| `agentSituationRoom.pollWhenHidden`      | `false`  | Refresh every 30 s while hidden so the badge stays current.                                                            |
-| `agentSituationRoom.contextWindowTokens` | `200000` | The window the context gauge measures against. Transcripts do not record it: set `1000000` for 1M-context models.      |
-| `agentSituationRoom.historyDays`         | `7`      | How long ended conversations stay listed.                                                                              |
-| `agentSituationRoom.history.enabled`     | `true`   | Show conversation titles and list recent conversations from transcript files (see below). User (machine) setting only. |
+| Setting                                        | Default  | Notes                                                                                                                                                                |
+| ---------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agentSituationRoom.claudePath`                | `claude` | User (machine) setting only. Workspace values are ignored, so a repository cannot choose what runs.                                                                  |
+| `agentSituationRoom.pollIntervalSeconds`       | `15`     | Refresh interval while visible (2–300).                                                                                                                              |
+| `agentSituationRoom.pollWhenHidden`            | `false`  | Refresh every 30 s while hidden so the badge stays current.                                                                                                          |
+| `agentSituationRoom.contextWindowTokens`       | `200000` | The window the context gauge measures against. Transcripts do not record it: set `1000000` for 1M-context models.                                                    |
+| `agentSituationRoom.historyDays`               | `7`      | How long ended conversations stay listed.                                                                                                                            |
+| `agentSituationRoom.history.enabled`           | `true`   | Show conversation titles and list recent conversations from transcript files (see below). User (machine) setting only.                                               |
+| `agentSituationRoom.background.permissionMode` | `auto`   | The mode background plan jobs start in: `auto`, `acceptEdits`, `dontAsk` or `bypassPermissions`. User (machine) setting only, so a repository cannot turn on bypass. |
+
+**Background job mode.** A job keeps its mode for its whole life, including
+when **Send message…** wakes it. With `bypassPermissions`, the confirmation
+before each run says so and its button reads **Run with Bypass
+Permissions**. Nobody watches a background job, so nothing reviews its
+commands: set it only where jobs run somewhere they cannot harm, such as a
+container or VM. With `acceptEdits`, other tools wait for a permission
+prompt, which [dashboard approvals](#dashboard-approvals) can answer.
 
 **Conversation titles.** `claude agents` only reports a default name such as
 `my-app-3f` (folder name plus a short suffix). The titles you see on Claude
@@ -366,6 +398,7 @@ the following in memory and never stores them:
 - the last line Claude wrote and its pending tool call or question (cut to
   160 characters)
 - the context size and model of its last reply
+- the permission mode as of its last prompt
 
 It skips symbolic links and never reads outside `~/.claude/projects` (or
 `$CLAUDE_CONFIG_DIR/projects`).

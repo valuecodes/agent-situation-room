@@ -39,6 +39,12 @@ const plan = (type: string, planFilePath: unknown) => ({
   attachment: { type, planFilePath },
 });
 
+const mode = (permissionMode: unknown) => ({
+  type: "permission-mode",
+  permissionMode,
+  sessionId: "s",
+});
+
 describe("extractMeta", () => {
   it("takes the plan file of the last plan-mode attachment", () => {
     expect(
@@ -62,6 +68,27 @@ describe("extractMeta", () => {
       ).planFile
     ).toBe("/c/plans/new-plan.md");
     expect(extractMeta(lines({ type: "user" })).planFile).toBeUndefined();
+  });
+
+  it("takes the last known permission mode", () => {
+    expect(
+      extractMeta(
+        lines(
+          mode("default"),
+          user("hi"),
+          mode("plan"),
+          // Unknown or not a string: ignored, the last known one stays.
+          mode("someFutureMode"),
+          mode(7),
+          { type: "user", permissionMode: "auto" }
+        )
+      ).permissionMode
+    ).toBe("plan");
+    expect(
+      foldLines({ permissionMode: "plan" }, lines(mode("acceptEdits")))
+        .permissionMode
+    ).toBe("acceptEdits");
+    expect(extractMeta(lines(user("hi"))).permissionMode).toBeUndefined();
   });
 
   it("separates a custom title from the generated one", () => {

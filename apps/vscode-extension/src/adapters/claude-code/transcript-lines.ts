@@ -1,9 +1,11 @@
 // Parsing of transcript JSONL lines, best effort: the format is internal to
 // Claude Code. Only titles, the first prompt, the working directory, the plan
-// file path, the latest reply line, the pending tool or question and the
-// context size are taken; everything else is skipped, most of it without
+// file path, the latest reply line, the pending tool or question, the
+// context size and the permission mode are taken; everything else is skipped, most of it without
 // parsing.
 
+import { isPermissionMode } from "~/core/permission-modes";
+import type { PermissionMode } from "~/core/permission-modes";
 import type { PendingQuestion } from "~/core/types";
 
 type ContextFound = { tokens: number; model?: string };
@@ -27,6 +29,9 @@ type TranscriptMeta = {
   questions?: PendingQuestion[];
   /** Context window use reported with Claude's last reply. */
   context?: ContextFound;
+  /** The permission mode as of the last prompt: Claude Code writes it with
+   * each prompt (and a Shift+Tab change at the next prompt or on exit). */
+  permissionMode?: PermissionMode;
 };
 
 /** Everything found so far in one transcript. */
@@ -41,6 +46,7 @@ type Found = {
   pending?: string;
   questions?: PendingQuestion[];
   context?: ContextFound;
+  permissionMode?: PermissionMode;
 };
 
 const MAX_TITLE = 200;
@@ -289,7 +295,8 @@ const promptText = (record: Record<string, unknown>): string | undefined => {
 };
 
 /** Folds complete JSONL lines into `found`. The last occurrence of each
- * title type, of the plan file and of the reply fields wins; the first cwd
+ * title type, of the plan file, of the permission mode and of the reply
+ * fields wins; the first cwd
  * and first prompt win. Lines that cannot hold anything still missing are
  * skipped without parsing. */
 const foldLines = (found: Found, lines: Iterable<string>): Found => {
@@ -309,12 +316,14 @@ const foldLines = (found: Found, lines: Iterable<string>): Found => {
       line.includes(`"${type}"`)
     );
     const mayHoldPlan = line.includes('"planFilePath"');
+    const mayHoldMode = line.includes('"type":"permission-mode"');
     const mayBeReply = mainThread && line.includes('"type":"assistant"');
     if (
       !wantsCwd &&
       !wantsPrompt &&
       !mayHoldTitle &&
       !mayHoldPlan &&
+      !mayHoldMode &&
       !mayBeReply
     ) {
       continue;
@@ -331,6 +340,12 @@ const foldLines = (found: Found, lines: Iterable<string>): Found => {
     }
     next.firstPrompt ??= promptText(record);
     next.planFile = planFileOf(record) ?? next.planFile;
+    if (
+      record.type === "permission-mode" &&
+      isPermissionMode(record.permissionMode)
+    ) {
+      next.permissionMode = record.permissionMode;
+    }
     for (const [type, field] of TITLE_FIELDS) {
       const value = record[field];
       if (record.type === type && typeof value === "string" && value.trim()) {
@@ -351,6 +366,9 @@ const toMeta = (found: Found): TranscriptMeta => ({
   ...(found.pending === undefined ? {} : { pending: found.pending }),
   ...(found.questions === undefined ? {} : { questions: found.questions }),
   ...(found.context === undefined ? {} : { context: found.context }),
+  ...(found.permissionMode === undefined
+    ? {}
+    : { permissionMode: found.permissionMode }),
 });
 
 /** Extracts titles, first prompt and cwd from complete JSONL lines. */
