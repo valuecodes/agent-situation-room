@@ -46,8 +46,9 @@ expect:
 2. That row shows a time in status, a preview of Claude's last line and a
    context gauge.
 3. Ask for a command that needs approval: **Permission required** and a badge.
-4. Have Claude ask you a question: **Question asked**, and the row lists each
-   question with its options as chips. Nothing there answers it.
+4. With dashboard approvals off, have Claude ask you a question: **Question
+   asked**, and the row lists each question with its options as chips. Nothing
+   there answers it.
 5. Set `claudePath` to a bad path in user settings: a warning appears and rows
    show **Unknown**.
 6. Turn `history.enabled` off: rows show default names, with no preview, no
@@ -116,7 +117,14 @@ expect:
     the plan tabs close and the chat opens.
 27. With a new plan, **Ship in Background**, then confirm: the chat says
     "Rejected Claude's plan" and moves to Done, and the job's row appears.
-28. **Turn Off Dashboard Approvals** removes the entry from
+28. Have Claude ask one single-select question: clicking an option on the row
+    answers it, and Claude names that option. Check it in the chat panel and in
+    a terminal.
+29. Have Claude ask two questions, one multi-select: **Answer** works only once
+    both have a pick, and the picks survive a refresh. **Answer in Chat** opens
+    the chat.
+30. Answer a question in the chat instead: the buttons go within about a second.
+31. **Turn Off Dashboard Approvals** removes the entry from
     `~/.claude/settings.json`.
 
 ## Release

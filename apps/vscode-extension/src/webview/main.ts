@@ -1,6 +1,5 @@
 import type { Place } from "~/core/order";
 import type { Section } from "~/core/sections";
-import type { SessionStatus } from "~/core/types";
 import { isKeyedAction } from "~/view/messages";
 import type {
   DashboardState,
@@ -10,6 +9,7 @@ import type {
 } from "~/view/messages";
 import { approvalClick, isInApproval } from "~/webview/approval";
 import { createComposer } from "~/webview/compose";
+import { activeCounts, countBadge } from "~/webview/counts";
 import { el, option } from "~/webview/dom";
 import {
   ALL,
@@ -21,6 +21,11 @@ import {
   readViewState,
 } from "~/webview/format";
 import type { Filters } from "~/webview/format";
+import {
+  dropOldPicks,
+  focusOption,
+  questionClick,
+} from "~/webview/question-form";
 import { renderRow } from "~/webview/row";
 
 type SavedState = {
@@ -45,6 +50,8 @@ let state: DashboardState | undefined;
 let focusKey: string | undefined;
 /** Permission prompts whose long call is shown whole (by prompt id). */
 const expandedApprovals = new Set<string>();
+/** Options picked for a question but not sent yet (by prompt id). */
+const picks = new Map<string, number[][]>();
 
 const save = () => {
   api.setState({
@@ -68,49 +75,6 @@ const composer = createComposer({
   post: (message) => api.postMessage(message),
   render: () => requestRender(),
 });
-
-/** A section header's count badge; a color class gets its tint and dot. */
-const countBadge = (text: string, colorClass?: string) =>
-  el(
-    "span",
-    colorClass === undefined ? "section-count" : `section-count ${colorClass}`,
-    text
-  );
-
-/**
- * Active's counts, most urgent first, each in its rows' status color.
- * Unknown rows are yours to review, like idle ones (see bucketOf).
- */
-const ACTIVE_COUNTS: {
-  label: string;
-  colorClass: string;
-  statuses: SessionStatus[];
-}[] = [
-  {
-    label: "permission",
-    colorClass: "status-permission",
-    statuses: ["permission"],
-  },
-  { label: "question", colorClass: "status-question", statuses: ["question"] },
-  { label: "review", colorClass: "status-idle", statuses: ["idle", "unknown"] },
-  {
-    label: "running",
-    colorClass: "status-in-progress",
-    statuses: ["in-progress"],
-  },
-];
-
-/**
- * Active mixes urgent and calm rows, so it counts each status instead of
- * one total, hiding the ones at 0. Like every header, it counts only its
- * own rows: pinned rows show their status themselves, and the view badge
- * counts them.
- */
-const activeCounts = (rows: SessionRow[]) =>
-  ACTIVE_COUNTS.flatMap(({ label, colorClass, statuses }) => {
-    const count = rows.filter((row) => statuses.includes(row.status)).length;
-    return count > 0 ? [countBadge(`${count} ${label}`, colorClass)] : [];
-  });
 
 const syncProjectOptions = (
   rows: SessionRow[],
@@ -175,6 +139,7 @@ const renderSections = (rows: SessionRow[], now: number) => {
           (filters.project === CURRENT && state?.currentProject === undefined),
         expandedApprovals,
         composer: composer.current(),
+        picks,
       };
       list.append(...group.rows.map((row) => renderRow(row, now, options)));
       details.append(summary, list);
@@ -301,16 +266,24 @@ sections.addEventListener("click", (event) => {
   if (composer.click(event.target)) {
     return;
   }
-  const approval = approvalClick(event.target);
-  if (approval?.kind === "toggle") {
-    if (!expandedApprovals.delete(approval.id)) {
-      expandedApprovals.add(approval.id);
+  const click =
+    approvalClick(event.target) ??
+    questionClick(event.target, state?.rows ?? [], picks);
+  if (click?.kind === "toggle") {
+    if (!expandedApprovals.delete(click.id)) {
+      expandedApprovals.add(click.id);
     }
     render();
     return;
   }
-  if (approval?.kind === "send") {
-    api.postMessage(approval.message);
+  if (click?.kind === "pick") {
+    picks.set(click.id, click.choices);
+    render();
+    focusOption(sections, click);
+    return;
+  }
+  if (click?.kind === "send") {
+    api.postMessage(click.message);
     return;
   }
   const target = actionTarget(event.target);
@@ -461,6 +434,7 @@ globalThis.addEventListener("message", (event: MessageEvent<unknown>) => {
   }
   const next = data.state;
   state = next;
+  dropOldPicks(picks, next.rows);
   const content = JSON.stringify([next.rows, next.currentProject, next.errors]);
   if (content !== lastContent) {
     lastContent = content;

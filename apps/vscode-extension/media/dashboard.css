@@ -346,7 +346,8 @@ button.title:hover:not(:disabled) {
 }
 
 /* The questions a chat waits on, read only: each question, then its options
-   as small chips. They are answered in the chat. */
+   as small chips. Ones the dashboard can answer get buttons instead (see
+   .question-choice). */
 .questions {
   margin-top: 4px;
   margin-left: 14px;
@@ -392,6 +393,41 @@ button.title:hover:not(:disabled) {
 .question-note {
   color: var(--vscode-descriptionForeground);
   font-style: italic;
+}
+
+/* An option you can pick: a full-width button, its description below. */
+button.question-choice {
+  display: block;
+  width: 100%;
+  margin: 3px 0;
+  padding: 3px 6px;
+  color: var(--vscode-foreground);
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  background: transparent;
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+  border-radius: 3px;
+}
+
+button.question-choice:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+button.question-choice[aria-pressed="true"] {
+  color: var(--vscode-list-activeSelectionForeground);
+  background: var(--vscode-list-activeSelectionBackground);
+  border-color: var(--vscode-focusBorder);
+}
+
+.question-choice-label {
+  display: block;
+  font-weight: 600;
+}
+
+.question-choice-description {
+  display: block;
+  opacity: 0.8;
 }
 
 /* A permission prompt the dashboard can answer: the tool, the call in full

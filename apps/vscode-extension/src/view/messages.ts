@@ -1,14 +1,19 @@
 import { checkMessage } from "~/core/message-text";
 import type { Place } from "~/core/order";
 import type { PermissionMode } from "~/core/permission-modes";
+import { parseChoices } from "~/core/prompts";
 import type { Bucket, Recap, Section } from "~/core/sections";
-import type { PendingQuestion, SessionStatus } from "~/core/types";
+import type {
+  PendingQuestion,
+  PromptQuestion,
+  SessionStatus,
+} from "~/core/types";
 
 // Messages between the extension host and the dashboard webview. The webview
-// only ever sends a session key (and, to answer a permission prompt, that
-// prompt's id); the host resolves both against its own lists. The one
-// exception is a message typed into a row's message box: its text is
-// checked here and again before sending, and goes to the CLI as one
+// only ever sends a session key (and, to answer a prompt, that prompt's id
+// and any picked option indexes); the host resolves them against its own
+// lists. The one exception is a message typed into a row's message box: its
+// text is checked here and again before sending, and goes to the CLI as one
 // argument. Conversation content: never stored or logged.
 
 type OpenAction = "chat" | "folder" | "none";
@@ -78,8 +83,11 @@ type RowApproval = {
   detail: string;
   /** Shown in full: it can be allowed here, not only denied. */
   complete: boolean;
-  /** A plan approval: Approve (accept edits) and Open Plan. */
-  kind: "tool" | "plan";
+  /** A plan approval (Approve in accept edits, and Open Plan), a question
+   * (its options), or a tool call (Allow and Deny). */
+  kind: "tool" | "plan" | "question";
+  /** What a question prompt asks. */
+  questions?: PromptQuestion[];
 };
 
 type RowContext = {
@@ -135,6 +143,15 @@ type AnswerMessage = {
   decision: "allow" | "deny";
 };
 
+/** Answer the question prompt `id` shown on row `key` with the picked option
+ * indexes of each question. */
+type AnswerQuestionMessage = {
+  type: "answerQuestion";
+  key: string;
+  id: string;
+  choices: number[][];
+};
+
 /** Open the plan of the plan approval `id` shown on row `key`. */
 type OpenPlanMessage = { type: "openPlan"; key: string; id: string };
 
@@ -150,6 +167,7 @@ type WebviewMessage =
   | SendMessage
   | ReorderMessage
   | AnswerMessage
+  | AnswerQuestionMessage
   | OpenPlanMessage
   | ShipPlanMessage
   | { type: "refresh" }
@@ -185,7 +203,7 @@ const parseWebviewMessage = (value: unknown): WebviewMessage | undefined => {
   if (typeof value !== "object" || value === null) {
     return undefined;
   }
-  const { type, key, target, place, id, decision, text } = value as {
+  const { type, key, target, place, id, decision, text, ...rest } = value as {
     type?: unknown;
     key?: unknown;
     target?: unknown;
@@ -193,6 +211,7 @@ const parseWebviewMessage = (value: unknown): WebviewMessage | undefined => {
     id?: unknown;
     decision?: unknown;
     text?: unknown;
+    choices?: unknown;
   };
   if (type === "refresh" || type === "ready") {
     return { type };
@@ -212,6 +231,10 @@ const parseWebviewMessage = (value: unknown): WebviewMessage | undefined => {
     (decision === "allow" || decision === "deny")
   ) {
     return { type, key, id, decision };
+  }
+  if (type === "answerQuestion" && isKey(key) && isKey(id)) {
+    const choices = parseChoices(rest.choices);
+    return choices === undefined ? undefined : { type, key, id, choices };
   }
   if ((type === "openPlan" || type === "shipPlan") && isKey(key) && isKey(id)) {
     return { type, key, id };

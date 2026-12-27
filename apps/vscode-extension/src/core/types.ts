@@ -62,6 +62,14 @@ type PendingQuestion = {
   moreOptions: number;
 };
 
+/** One question of a prompt the dashboard can answer, in full. */
+type PromptQuestion = {
+  header?: string;
+  question: string;
+  multiSelect: boolean;
+  options: { label: string; description?: string }[];
+};
+
 type ContextUse = { tokens: number; model?: string };
 
 /** Metadata the core keeps for sessions it has seen live (no content). */
@@ -111,9 +119,11 @@ type PendingApproval = {
   complete: boolean;
   /** Claude's one-line description of the call, shown above it. */
   description?: string;
-  /** A plan approval (approve switches the chat to accept-edits mode) or a
-   * tool call. */
-  kind: "tool" | "plan";
+  /** A plan approval (approve switches the chat to accept-edits mode), a
+   * question to answer, or a tool call. */
+  kind: "tool" | "plan" | "question";
+  /** What a question prompt asks. */
+  questions?: PromptQuestion[];
   /** A plan approval's plan file, as Claude Code named it (unchecked). */
   planFile?: string;
   /** The title Claude Code gives its own tab for this plan. */
@@ -121,8 +131,10 @@ type PendingApproval = {
   receivedAt: number;
 };
 
-/** `handoff` answers a plan approval whose plan went to a background job. */
-type ApprovalDecision = "allow" | "deny" | "handoff";
+/** `handoff` answers a plan approval whose plan went to a background job.
+ * `choices` answers a question prompt: the picked option indexes of each
+ * question, in order. */
+type ApprovalDecision = "allow" | "deny" | "handoff" | { choices: number[][] };
 
 /** How a plan run went: a job `started` now, one with its name was already
  * `running`, or nothing runs it (`failed`). */
@@ -217,6 +229,7 @@ export type {
   PendingApproval,
   PendingQuestion,
   PlanRun,
+  PromptQuestion,
   RememberedSession,
   Resumed,
   SessionStatus,

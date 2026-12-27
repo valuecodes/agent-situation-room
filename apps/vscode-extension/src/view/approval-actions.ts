@@ -1,26 +1,57 @@
+import { fitsQuestions, waitStatusOf } from "~/core/prompts";
 import type {
   AgentAdapter,
   AgentSession,
-  ApprovalDecision,
+  PendingApproval,
+  PendingQuestion,
+  PromptQuestion,
 } from "~/core/types";
 import type { RowApproval } from "~/view/messages";
 
-// Allow and Deny on a row waiting on a permission prompt. The row shows the
-// call in full before either button can be used, so one click answers. The
-// click names the prompt it was shown for, and only that prompt is answered.
+// Allow and Deny on a row waiting on a permission prompt, and the options of
+// one waiting on a question. The row shows the call in full before either
+// button can be used, so one click answers. The click names the prompt it was
+// shown for, and only that prompt is answered.
+
+/**
+ * Whether the transcript's own questions (on one line, long ones cut with an
+ * ellipsis) are the ones this prompt asks.
+ */
+const asksThese = (questions: PromptQuestion[], shown: PendingQuestion[]) =>
+  questions.length === shown.length &&
+  questions.every(({ question }, index) => {
+    const text = question.replaceAll(/\s+/g, " ").trim();
+    const other = shown[index]?.question ?? "";
+    return other.endsWith("…")
+      ? text.startsWith(other.slice(0, -1).trimEnd())
+      : text === other;
+  });
+
+/**
+ * Whether the session waits on this very prompt. One question can follow
+ * another without the status changing, so a question must also be the one the
+ * transcript shows, when that is read.
+ */
+const isWaitingOn = (session: AgentSession, approval: PendingApproval) =>
+  session.status === waitStatusOf(approval.kind) &&
+  (approval.questions === undefined ||
+    session.questions === undefined ||
+    asksThese(approval.questions, session.questions));
 
 /**
  * The prompt the dashboard can answer: only while the session itself reports
- * a permission wait, so a prompt already answered in the chat (whose hook may
- * still be running) never shows.
+ * that it waits on it, so a prompt already answered in the chat (whose hook
+ * may still be running) never shows.
  */
 const approvalOf = (
   session: AgentSession,
   adapter: AgentAdapter | undefined
-) =>
-  session.status === "permission"
-    ? adapter?.approvals?.pending(session)
+) => {
+  const approval = adapter?.approvals?.pending(session);
+  return approval !== undefined && isWaitingOn(session, approval)
+    ? approval
     : undefined;
+};
 
 /**
  * Answers prompt `id` of the session. False, and nothing is answered, when
@@ -28,18 +59,20 @@ const approvalOf = (
  * another), for an allow of a call too long to show, or for a deny of a plan
  * (a plan is only approved or shipped here; anything else is said in the
  * chat). An approved plan also opens its chat, where the work now starts.
- * Shipping a plan goes through `handOffPlan` instead.
+ * Shipping a plan goes through `handOffPlan` instead, and answering a
+ * question through `answerQuestion`.
  */
 const answerApproval = (
   session: AgentSession,
   adapter: AgentAdapter,
   id: string,
-  decision: Exclude<ApprovalDecision, "handoff">
+  decision: "allow" | "deny"
 ): boolean => {
   const approval = approvalOf(session, adapter);
   if (
     approval === undefined ||
     approval.id !== id ||
+    approval.kind === "question" ||
     (decision === "allow" && !approval.complete) ||
     (decision === "deny" && approval.kind === "plan")
   ) {
@@ -54,6 +87,26 @@ const answerApproval = (
     adapter.open(session).catch(() => undefined);
   }
   return true;
+};
+
+/**
+ * Answers question prompt `id` with the picked option indexes. False, and
+ * nothing is answered, when the row no longer shows that prompt or the picks
+ * do not answer every question.
+ */
+const answerQuestion = (
+  session: AgentSession,
+  adapter: AgentAdapter,
+  id: string,
+  choices: number[][]
+): boolean => {
+  const approval = approvalOf(session, adapter);
+  return (
+    approval?.id === id &&
+    approval.questions !== undefined &&
+    fitsQuestions(approval.questions, choices) &&
+    adapter.approvals?.decide(session, id, { choices }) === true
+  );
 };
 
 /** Whether the row still shows plan approval `id`. */
@@ -110,6 +163,7 @@ const rowApprovalOf = (
         detail: approval.detail,
         complete: approval.complete,
         kind: approval.kind,
+        questions: approval.questions,
       };
 };
 
@@ -118,6 +172,7 @@ const planNotOpened = (session: AgentSession) =>
 
 export {
   answerApproval,
+  answerQuestion,
   approvalOf,
   handOffPlan,
   isPendingPlan,

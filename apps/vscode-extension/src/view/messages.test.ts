@@ -3,6 +3,31 @@ import { describe, expect, it } from "vitest";
 import { parseWebviewMessage } from "~/view/messages";
 
 describe("parseWebviewMessage", () => {
+  it("accepts a question's answer only as option indexes", () => {
+    const answer = {
+      type: "answerQuestion",
+      key: "claude-code:a",
+      id: "p1",
+      choices: [[0], [1, 3]],
+    };
+    expect(parseWebviewMessage({ ...answer, text: "x" })).toStrictEqual(answer);
+    for (const choices of [
+      undefined,
+      "0",
+      [],
+      [0],
+      [["Red"]],
+      [[4]],
+      [[-1]],
+      [[0.5]],
+      [[0, 1, 2, 3, 0]],
+      [[0], [0], [0], [0], [0]],
+    ]) {
+      expect(parseWebviewMessage({ ...answer, choices })).toBeUndefined();
+    }
+    expect(parseWebviewMessage({ ...answer, id: "" })).toBeUndefined();
+  });
+
   it("accepts an answer to one named permission prompt", () => {
     expect(
       parseWebviewMessage({

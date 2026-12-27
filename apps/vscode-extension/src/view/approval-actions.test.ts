@@ -8,6 +8,7 @@ import type {
 } from "~/core/types";
 import {
   answerApproval,
+  answerQuestion,
   approvalOf,
   handOffPlan,
   openApprovalPlan,
@@ -35,6 +36,19 @@ const pending = (
   receivedAt: 0,
   ...overrides,
 });
+
+const question = (text: string) =>
+  pending({
+    toolName: "AskUserQuestion",
+    kind: "question",
+    questions: [
+      {
+        question: text,
+        multiSelect: false,
+        options: [{ label: "A" }, { label: "B" }],
+      },
+    ],
+  });
 
 /** An adapter with one pending prompt; records what it was asked to decide. */
 const adapterWith = (approval: PendingApproval | undefined) => {
@@ -163,6 +177,45 @@ describe("approval actions", () => {
     const tool = adapterWith(pending());
     expect(handOffPlan(session("permission"), tool.adapter, "p1")).toBe(false);
     expect(tool.decided).toEqual([]);
+  });
+
+  it("answers only the question still shown, with picks that fit", () => {
+    const { adapter, decided, chats } = adapterWith(question("Which one?"));
+    const waiting = session("question");
+    expect(answerQuestion(waiting, adapter, "p2", [[0]])).toBe(false);
+    expect(answerQuestion(waiting, adapter, "p1", [[2]])).toBe(false);
+    expect(answerQuestion(waiting, adapter, "p1", [[]])).toBe(false);
+    expect(answerQuestion(session("permission"), adapter, "p1", [[0]])).toBe(
+      false
+    );
+    expect(answerApproval(waiting, adapter, "p1", "allow")).toBe(false);
+    expect(answerApproval(waiting, adapter, "p1", "deny")).toBe(false);
+    expect(decided).toEqual([]);
+
+    expect(answerQuestion(waiting, adapter, "p1", [[1]])).toBe(true);
+    expect(decided).toEqual([["p1", { choices: [[1]] }]]);
+    expect(chats).toEqual([]);
+
+    const tool = adapterWith(pending());
+    expect(
+      answerQuestion(session("permission"), tool.adapter, "p1", [[0]])
+    ).toBe(false);
+    expect(tool.decided).toEqual([]);
+  });
+
+  it("hides a question once the transcript shows another", () => {
+    const long = `Which  one,\n${"really ".repeat(40)}?`;
+    const shown = (text: string): AgentSession => ({
+      ...session("question"),
+      questions: [
+        { question: text, multiSelect: false, options: [], moreOptions: 0 },
+      ],
+    });
+    const { adapter } = adapterWith(question(long));
+    const cut = `Which one, ${"really ".repeat(10)}`.trimEnd();
+    expect(rowApprovalOf(shown(`${cut}…`), adapter)?.questions).toHaveLength(1);
+    expect(rowApprovalOf(shown("Something else?"), adapter)).toBeUndefined();
+    expect(rowApprovalOf(session("question"), adapter)).toBeDefined();
   });
 
   it("names the subagent on the row", () => {

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   approvalsDir,
-  hookOutput,
   lineReader,
   parseReply,
   parseRequest,
@@ -11,6 +10,7 @@ import {
   requestFromHookInput,
   summarizeRequest,
 } from "~/adapters/claude-code/approval-protocol";
+import { hookOutput } from "~/adapters/claude-code/hook-decision";
 
 const KEY = randomBytes(32);
 
@@ -72,12 +72,6 @@ describe("approval protocol", () => {
     expect(parseRequest({ ...request, type: "decision" })).toBeUndefined();
     expect(
       parseRequest({ ...request, toolName: "x".repeat(201) })
-    ).toBeUndefined();
-  });
-
-  it("never forwards question prompts", () => {
-    expect(
-      requestFromHookInput({ ...hookInput, tool_name: "AskUserQuestion" }, "r")
     ).toBeUndefined();
   });
 

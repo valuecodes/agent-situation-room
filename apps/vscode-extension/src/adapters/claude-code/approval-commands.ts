@@ -183,8 +183,8 @@ const createApprovals = (options: ApprovalOptions) => {
           detail: [
             `Adds this PermissionRequest hook to ${settingsPath}:`,
             entry,
-            "Every Claude Code session on this machine runs it for each permission prompt and plan approval and offers it to the dashboard (questions stay in the chat). Claude Code still shows its own prompt, and the first answer wins.",
-            "The dashboard can only allow or deny that one call. It never adds a permission rule. Approving a plan switches that chat to accept-edits mode, like the chat's own approve option.",
+            "Every Claude Code session on this machine runs it for each permission prompt, plan approval and question and offers it to the dashboard. Claude Code still shows its own prompt, and the first answer wins.",
+            "The dashboard can only allow or deny that one call, or answer a question with the options it offers. It never adds a permission rule. Approving a plan switches that chat to accept-edits mode, like the chat's own approve option.",
           ].join("\n\n"),
         },
         TURN_ON
@@ -213,7 +213,7 @@ const createApprovals = (options: ApprovalOptions) => {
     await follow();
     options.log("Approvals: turned on.");
     void vscode.window.showInformationMessage(
-      "Dashboard approvals are on. A chat waiting on a permission prompt gets Allow and Deny in the dashboard (new prompts only)."
+      "Dashboard approvals are on. A chat waiting on a permission prompt gets Allow and Deny in the dashboard, and one waiting on a question gets its options as buttons (new prompts only)."
     );
   };
 
@@ -267,7 +267,7 @@ const createApprovals = (options: ApprovalOptions) => {
     }
     options.log("Approvals: offering to turn them on.");
     const choice = await vscode.window.showInformationMessage(
-      "Answer Claude Code permission prompts and plan approvals from this dashboard? A waiting chat then gets Allow and Deny (or Approve for a plan) here; its own prompt stays too.",
+      "Answer Claude Code permission prompts, plan approvals and questions from this dashboard? A waiting chat then gets Allow and Deny (Approve for a plan, the options for a question) here; its own prompt stays too.",
       TURN_ON,
       NOT_NOW,
       NEVER
