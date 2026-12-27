@@ -89,6 +89,10 @@ type OpenCheck =
 
 type BackgroundCheck = { ok: true } | { ok: false; reason: string };
 
+/** How a terminal resume went: a new terminal `started`, the open one was
+ * `shown`, or it was `refused` (see `canResume`). */
+type Resumed = "started" | "shown" | "refused";
+
 type ActivityKind = "state" | "content";
 
 /** A permission prompt the dashboard can answer once (conversation content:
@@ -143,8 +147,9 @@ type AgentAdapter = {
     /** Whether `resume` may run for a chat from another folder. */
     canResume: (session: AgentSession) => BackgroundCheck;
     /** Resumes it in a terminal in its folder, or shows that terminal.
-     * `mode` sets its permission mode; without it, it keeps its own. */
-    resume: (session: AgentSession, mode?: PermissionMode) => void;
+     * `mode` sets its permission mode; without it, it keeps its own. A
+     * terminal already open keeps its mode (`shown`). */
+    resume: (session: AgentSession, mode?: PermissionMode) => Resumed;
     /** Starts a new chat in a terminal in `folder`, in `mode` if given. */
     newChat: (folder: string, mode?: PermissionMode) => void;
   };
@@ -213,5 +218,6 @@ export type {
   PendingQuestion,
   PlanRun,
   RememberedSession,
+  Resumed,
   SessionStatus,
 };

@@ -14,6 +14,7 @@ import {
   runMessage,
   runPlanInBackground,
   runStop,
+  startsWithArgs,
   stopArgs,
 } from "~/adapters/claude-code/agents-cli";
 
@@ -292,5 +293,22 @@ describe("modeArgs", () => {
       "--permission-mode",
       "auto",
     ]);
+  });
+});
+
+describe("startsWithArgs", () => {
+  it("finds a resumed chat's terminal whatever mode it started in", () => {
+    const tab = [...resumeArgs("s"), ...modeArgs("plan")];
+    expect(startsWithArgs(tab, resumeArgs("s"))).toBe(true);
+    expect(startsWithArgs(resumeArgs("s"), resumeArgs("s"))).toBe(true);
+  });
+
+  it("never matches another chat, a shorter list or no arguments", () => {
+    expect(startsWithArgs(resumeArgs("t"), resumeArgs("s"))).toBe(false);
+    expect(startsWithArgs(["--resume"], resumeArgs("s"))).toBe(false);
+    expect(startsWithArgs(undefined, resumeArgs("s"))).toBe(false);
+    expect(startsWithArgs("--resume s", resumeArgs("s"))).toBe(false);
+    // An empty prefix would match every terminal.
+    expect(startsWithArgs(modeArgs("plan"), [])).toBe(false);
   });
 });

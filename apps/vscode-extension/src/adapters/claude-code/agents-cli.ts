@@ -157,6 +157,13 @@ const resumeArgs = (sessionId: string): string[] => ["--resume", sessionId];
 const modeArgs = (mode: PermissionMode | undefined): string[] =>
   mode === undefined ? [] : ["--permission-mode", mode];
 
+/** Whether a terminal's `args` start with `prefix` (more may follow, such as
+ * a permission mode). An empty prefix matches nothing. */
+const startsWithArgs = (args: unknown, prefix: readonly string[]): boolean =>
+  Array.isArray(args) &&
+  prefix.length > 0 &&
+  prefix.every((arg, index) => args[index] === arg);
+
 /** `claude stop` takes the same short id; the conversation is kept. */
 const stopArgs = (sessionId: string): string[] => [
   "stop",
@@ -360,5 +367,6 @@ export {
   runMessage,
   runPlanInBackground,
   runStop,
+  startsWithArgs,
   stopArgs,
 };
