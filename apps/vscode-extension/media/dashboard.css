@@ -294,6 +294,16 @@ button.title:hover:not(:disabled) {
   margin: 0 5px;
 }
 
+/* Permission mode: plain text, tinted for the modes that change how much
+   Claude does without asking. */
+.mode.mode-plan {
+  color: var(--vscode-charts-blue);
+}
+
+.mode.mode-bypassPermissions {
+  color: var(--vscode-charts-red);
+}
+
 /* Context use: a small bar plus the count, tinted as the window fills. */
 .context {
   --gauge-color: var(--vscode-descriptionForeground);

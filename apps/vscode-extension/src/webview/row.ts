@@ -7,6 +7,8 @@ import {
   contextUse,
   formatTokens,
   mainAction,
+  modeText,
+  modeTooltip,
   rowMeta,
   STATUS_LABELS,
   statusLabel,
@@ -40,6 +42,7 @@ const ICONS = {
   stop: ["M4.5 4.5h7v7h-7z"],
   window: ["M2.5 3.5h11v9h-11z", "M2.5 6h11"],
   message: ["M2.5 3.5h11v7.5h-6.5l-3 2.5v-2.5h-1.5z"],
+  mode: ["M2.5 5h11", "M2.5 11h11", "M6 3v4", "M10 9v4"],
 } satisfies Record<string, string[]>;
 
 const icon = (name: keyof typeof ICONS, filled = false) => {
@@ -89,8 +92,8 @@ const composeButton = (row: SessionRow) => {
   return node;
 };
 
-/** Open project, Send message, Stop job, Run in background, Done, Snooze
- * and Pin, shown on hover or keyboard focus. */
+/** Open project, Resume in a mode, Send message, Stop job, Run in
+ * background, Done, Snooze and Pin, shown on hover or keyboard focus. */
 const renderActions = (row: SessionRow) => {
   const actions = el("div", "row-actions");
   // Clicking resumes it in a terminal here; its own window stays one click
@@ -103,6 +106,16 @@ const renderActions = (row: SessionRow) => {
         "openFolder",
         row,
         icon("window")
+      )
+    );
+  }
+  if (row.canResumeInMode) {
+    actions.append(
+      iconButton(
+        "Resume in a mode…: in a terminal tab here, in the permission mode you pick",
+        "resumeInMode",
+        row,
+        icon("mode")
       )
     );
   }
@@ -248,6 +261,15 @@ const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
     timePart,
     ...rest.map((part) => el("span", undefined, part))
   );
+  if (row.permissionMode !== undefined) {
+    const mode = el(
+      "span",
+      `mode mode-${row.permissionMode}`,
+      modeText(row.permissionMode)
+    );
+    mode.title = modeTooltip(row, row.permissionMode);
+    meta.append(mode);
+  }
   if (row.context !== undefined) {
     meta.append(renderContext(row.context));
   }

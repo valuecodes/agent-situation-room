@@ -41,10 +41,11 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "The Claude CLI path and the transcript history setting are read from user settings only, never from a workspace.",
+      "description": "The Claude CLI path, the transcript history setting and the background job permission mode are read from user settings only, never from a workspace.",
       "restrictedConfigurations": [
         "agentSituationRoom.claudePath",
-        "agentSituationRoom.history.enabled"
+        "agentSituationRoom.history.enabled",
+        "agentSituationRoom.background.permissionMode"
       ]
     },
     "virtualWorkspaces": false
@@ -145,6 +146,24 @@
           "minimum": 1,
           "maximum": 90,
           "description": "How long ended conversations stay listed."
+        },
+        "agentSituationRoom.background.permissionMode": {
+          "type": "string",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "acceptEdits",
+            "dontAsk",
+            "bypassPermissions"
+          ],
+          "enumDescriptions": [
+            "A classifier reviews each action and blocks risky ones (the default).",
+            "Edits files without asking; other tools wait for a permission prompt.",
+            "Denies anything your settings do not allow.",
+            "Skips permission checks: nothing reviews the job's actions. Use only where the job cannot harm this machine, such as a container or VM. Each run still asks you to confirm."
+          ],
+          "scope": "machine",
+          "markdownDescription": "The permission mode of background jobs started with **Run in background** or **Ship in Background**. A job keeps it for its whole life. User (machine) setting only: values in workspace settings are ignored."
         },
         "agentSituationRoom.history.enabled": {
           "type": "boolean",

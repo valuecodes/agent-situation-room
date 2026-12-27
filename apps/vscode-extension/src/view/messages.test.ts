@@ -96,6 +96,16 @@ describe("parseWebviewMessage", () => {
     expect(parseWebviewMessage({ type: "resumeTerminal" })).toBeUndefined();
   });
 
+  it("accepts resuming in a mode by row key only: the mode is asked in the host", () => {
+    expect(
+      parseWebviewMessage({
+        type: "resumeInMode",
+        key: "k",
+        mode: "bypassPermissions",
+      })
+    ).toStrictEqual({ type: "resumeInMode", key: "k" });
+  });
+
   it("takes a typed message with its row key, and nothing else", () => {
     expect(
       parseWebviewMessage({

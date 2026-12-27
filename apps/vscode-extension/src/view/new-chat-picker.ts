@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 
 import { newChatFolders } from "~/core/new-chat-folders";
 import type { AgentAdapter, AgentSession } from "~/core/types";
+import { modeOf, pickMode } from "~/view/mode-picker";
 
 type Target =
   | { kind: "panel" }
@@ -27,7 +28,9 @@ const pickFolder = async () => {
 /**
  * The + button: asks where to start the chat. This window's folder opens
  * the Claude Code chat panel, as before; any other folder (one that has
- * chats, or one picked with Browse…) gets the CLI in a terminal tab there.
+ * chats, or one picked with Browse…) gets the CLI in a terminal tab there,
+ * in the permission mode picked next. The chat panel keeps its own mode
+ * setting: its link takes no mode.
  */
 const startNewChat = async (
   adapter: AgentAdapter,
@@ -76,8 +79,16 @@ const startNewChat = async (
     return;
   }
   const folder = target.kind === "folder" ? target.folder : await pickFolder();
-  if (folder !== undefined) {
-    terminal.newChat(folder);
+  if (folder === undefined) {
+    return;
+  }
+  const choice = await pickMode({
+    title: `New Claude Code chat in ${basename(folder)}`,
+    keepLabel: "Your default",
+    keepDetail: "The mode your Claude Code settings start chats in",
+  });
+  if (choice !== undefined) {
+    terminal.newChat(folder, modeOf(choice));
   }
 };
 

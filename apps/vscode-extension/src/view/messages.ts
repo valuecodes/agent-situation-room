@@ -1,5 +1,6 @@
 import { checkMessage } from "~/core/message-text";
 import type { Place } from "~/core/order";
+import type { PermissionMode } from "~/core/permission-modes";
 import type { Bucket, Recap, Section } from "~/core/sections";
 import type { PendingQuestion, SessionStatus } from "~/core/types";
 
@@ -35,6 +36,8 @@ type SessionRow = {
   canMessage: boolean;
   /** A message to it is being sent now. */
   sending: boolean;
+  /** Not running, and it resumes in a terminal here in a mode you pick. */
+  canResumeInMode: boolean;
   /** A job still starting: shown in its chat's place, with no actions. */
   placeholder?: boolean;
   /** Completed because the user marked it (so it can be reopened). */
@@ -56,6 +59,8 @@ type SessionRow = {
   questions?: PendingQuestion[];
   /** Context window use as of its last reply. */
   context?: RowContext;
+  /** The permission mode it ran in as of its last prompt. */
+  permissionMode?: PermissionMode;
   /** A permission prompt the dashboard can answer (conversation content,
    * shown only). An answer names its `id`, so it applies only to the very
    * prompt shown. */
@@ -111,6 +116,7 @@ type KeyedAction =
   | "unsnooze"
   | "attach"
   | "resumeTerminal"
+  | "resumeInMode"
   | "runPlan"
   | "stopJob";
 
@@ -160,6 +166,7 @@ const KEYED_ACTIONS = new Set<string>([
   "unsnooze",
   "attach",
   "resumeTerminal",
+  "resumeInMode",
   "runPlan",
   "stopJob",
 ]);

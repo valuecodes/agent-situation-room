@@ -1,5 +1,8 @@
 import * as vscode from "vscode";
 
+import { isBackgroundMode } from "~/core/permission-modes";
+import type { BackgroundMode } from "~/core/permission-modes";
+
 const SECTION = "agentSituationRoom";
 
 /**
@@ -39,4 +42,11 @@ const readClaudePath = (): string => {
     : "claude";
 };
 
-export { readClaudePath, readSettings, SECTION };
+/** The permission mode background plan jobs start in. User level only: a
+ * cloned repository must never turn on `bypassPermissions`. */
+const readBackgroundMode = (): BackgroundMode => {
+  const value = userValue<unknown>("background.permissionMode", "auto");
+  return isBackgroundMode(value) ? value : "auto";
+};
+
+export { readBackgroundMode, readClaudePath, readSettings, SECTION };

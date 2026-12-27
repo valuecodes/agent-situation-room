@@ -1,7 +1,11 @@
 import * as vscode from "vscode";
 
+import { MODE_LABELS } from "~/core/permission-modes";
+import type { BackgroundMode } from "~/core/permission-modes";
 import type { SessionStore } from "~/core/session-store";
 import type { AgentAdapter, AgentSession, PlanRun } from "~/core/types";
+// User-level only: a cloned repository cannot choose the job's mode.
+import { readBackgroundMode } from "~/settings";
 import { handOffPlan, isPendingPlan } from "~/view/approval-actions";
 
 // Shipping a chat's plan with /ship-feature in a new background job: the
@@ -26,10 +30,23 @@ type ShipDeps = {
 };
 
 const RUN_PLAN_CONFIRM = "Run in Background";
+const RUN_BYPASS_CONFIRM = "Run with Bypass Permissions";
 
-const SHIP_DETAIL =
-  "Runs /ship-feature with the chat's plan in a new background session (auto permission mode). It makes its own worktree and branch.";
-const HANDOFF_DETAIL = `${SHIP_DETAIL} Once it starts, this chat's plan prompt is answered and the chat stops, so it does not implement the plan too.`;
+const BYPASS_WARNING =
+  "Bypass permissions is on (agentSituationRoom.background.permissionMode): nothing reviews its commands while nobody watches, only your deny rules apply. Use it only where the job cannot harm this machine, such as a container or VM.";
+
+/** What the confirmation says, for the mode the job will run in. */
+const shipDetail = (mode: BackgroundMode, handoff: boolean) => {
+  const ship = `Runs /ship-feature with the chat's plan in a new background session (${MODE_LABELS[mode].toLowerCase()} permission mode). It makes its own worktree and branch.`;
+  const handoffNote = handoff
+    ? " Once it starts, this chat's plan prompt is answered and the chat stops, so it does not implement the plan too."
+    : "";
+  const paragraphs = [`${ship}${handoffNote}`];
+  if (mode === "bypassPermissions") {
+    paragraphs.push(BYPASS_WARNING);
+  }
+  return paragraphs.join("\n\n");
+};
 
 const planAnswered = (session: AgentSession) =>
   `The plan approval in "${session.title}" was already answered or has changed: check the row again.`;
@@ -74,19 +91,20 @@ const shipPlan = async (
   // Held from the dialog through the launch, so repeated clicks neither
   // stack dialogs nor start a second job.
   running.add(session.key);
+  // Read once: the job runs in the very mode the dialog named.
+  const mode = readBackgroundMode();
+  const confirmLabel =
+    mode === "bypassPermissions" ? RUN_BYPASS_CONFIRM : RUN_PLAN_CONFIRM;
   // A job edits code and pushes from a fresh worktree: never on one stray
   // click.
   const choice = await vscode.window.showWarningMessage(
     `Ship the plan from "${session.title}" in the background?`,
-    {
-      modal: true,
-      detail: handoffId === undefined ? SHIP_DETAIL : HANDOFF_DETAIL,
-    },
-    RUN_PLAN_CONFIRM
+    { modal: true, detail: shipDetail(mode, handoffId !== undefined) },
+    confirmLabel
   );
   // Marked done while the dialog was open: its plan is settled. A plan
   // answered in the chat meanwhile is not shipped from here.
-  const confirmed = choice === RUN_PLAN_CONFIRM;
+  const confirmed = choice === confirmLabel;
   const pending = stillPending();
   if (!confirmed || store.snapshot().manual.has(session.key) || !pending) {
     running.delete(session.key);
@@ -109,7 +127,7 @@ const shipPlan = async (
   await store.markCompleted(session.key);
   let run: PlanRun = "failed";
   try {
-    run = await background.runPlan(session);
+    run = await background.runPlan(session, mode);
   } finally {
     running.delete(session.key);
     // Only a job started now takes over this prompt's plan: one already

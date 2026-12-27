@@ -1,3 +1,5 @@
+import { MODE_LABELS } from "~/core/permission-modes";
+import type { PermissionMode } from "~/core/permission-modes";
 import type { Bucket, Section } from "~/core/sections";
 import type { SessionStatus } from "~/core/types";
 import type { KeyedAction, SessionRow } from "~/view/messages";
@@ -131,6 +133,21 @@ const contextTooltip = (context: NonNullable<SessionRow["context"]>) => {
   const percent = Math.round(contextUse(context).share * 100);
   const used = `${context.tokens.toLocaleString("en-US")} tokens of ${formatTokens(context.window)} context (${percent}%)`;
   return context.model === undefined ? used : `${used} · ${context.model}`;
+};
+
+/** "Plan mode", for the meta line. */
+const modeText = (mode: PermissionMode) => `${MODE_LABELS[mode]} mode`;
+
+/** Says the mode is as of the last prompt, and how to change it. */
+const modeTooltip = (row: SessionRow, mode: PermissionMode) => {
+  const base = `Permission mode: ${MODE_LABELS[mode]}, as of its last prompt.`;
+  if (row.live && !row.background) {
+    return `${base} Change it in the chat with Shift+Tab.`;
+  }
+  if (row.canResumeInMode) {
+    return `${base} A resume keeps it; "Resume in a mode…" picks another.`;
+  }
+  return base;
 };
 
 /** "until 14:00" today, otherwise "until Mon 09:00". */
@@ -323,6 +340,8 @@ export {
   groupRows,
   isLongDetail,
   mainAction,
+  modeText,
+  modeTooltip,
   projectName,
   projectOptions,
   readViewState,

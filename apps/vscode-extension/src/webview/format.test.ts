@@ -13,6 +13,8 @@ import {
   groupRows,
   isLongDetail,
   mainAction,
+  modeText,
+  modeTooltip,
   projectName,
   projectOptions,
   readViewState,
@@ -32,6 +34,7 @@ const row = (fields: Partial<SessionRow>): SessionRow => ({
   canResumeHere: false,
   canMessage: false,
   sending: false,
+  canResumeInMode: false,
   manuallyCompleted: false,
   open: "chat",
   bucket: "attention",
@@ -54,6 +57,25 @@ describe("composerHint", () => {
 
   it("says a chat becomes a background job", () => {
     expect(composerHint(row({}))).toMatch(/becomes a background job\.$/);
+  });
+});
+
+describe("modeText and modeTooltip", () => {
+  it("names the mode", () => {
+    expect(modeText("plan")).toBe("Plan mode");
+    expect(modeText("default")).toBe("Manual mode");
+  });
+
+  it("says where to change the mode", () => {
+    expect(modeTooltip(row({ live: true }), "auto")).toBe(
+      "Permission mode: Auto, as of its last prompt. Change it in the chat with Shift+Tab."
+    );
+    expect(
+      modeTooltip(row({ live: false, canResumeInMode: true }), "plan")
+    ).toContain("Resume in a mode");
+    expect(modeTooltip(row({ live: true, background: true }), "auto")).toBe(
+      "Permission mode: Auto, as of its last prompt."
+    );
   });
 });
 

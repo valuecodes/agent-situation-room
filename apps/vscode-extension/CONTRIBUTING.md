@@ -58,25 +58,37 @@ expect:
 7. Clicking the row (**Open Chat**) focuses an open tab and resumes a closed one.
 8. A session from another folder shows **Open Project**.
 9. The **+** button opens a new chat; it is listed after its first prompt.
+   Pick another folder and then **Plan**: the terminal chat starts in plan
+   mode.
+10. After a prompt, the row reads **Plan mode** (blue). Press Shift+Tab in
+    the chat and send another prompt: the row follows.
+11. Exit that terminal chat, then **Resume in a mode…** → **Accept edits** on
+    its row: it resumes in a terminal tab in accept-edits mode. A running
+    chat or a background job has no **Resume in a mode…**.
+12. **Resume in a mode…** → **Bypass permissions**: a warning asks to
+    confirm; **Cancel** resumes nothing, confirming resumes it in bypass mode.
 
 **Organising**
 
-10. **Done**, then send a new prompt: the row reopens.
-11. **Snooze…** → 1 hour moves it to Snoozed; **Wake** brings it back.
-12. **Pin** moves it to Pinned; **Unpin** returns it.
-13. Drag a row, and press **Alt+↑** / **Alt+↓** on a focused one: it moves, and
+13. **Done**, then send a new prompt: the row reopens.
+14. **Snooze…** → 1 hour moves it to Snoozed; **Wake** brings it back.
+15. **Pin** moves it to Pinned; **Unpin** returns it.
+16. Drag a row, and press **Alt+↑** / **Alt+↓** on a focused one: it moves, and
     the order survives **Developer: Reload Window**.
-14. Click a tile: only its rows show and reordering is off; click it again to
+17. Click a tile: only its rows show and reordering is off; click it again to
     show everything. **All projects** in the project filter shows other
     folders' rows with their project.
 
 **Background jobs**
 
-15. With a `/ship-feature` command, **▶ Run in background** on a chat whose plan is written, then confirm: a
+18. With a `/ship-feature` command, **▶ Run in background** on a chat whose plan is written, then confirm: a
     `Ship: <title>` row takes its place.
-16. Click that row: it attaches in a terminal; click again: the same terminal
+    Set `background.permissionMode` to `bypassPermissions` in user settings:
+    the confirmation warns about it and its button reads **Run with Bypass
+    Permissions**; the same value in workspace settings changes nothing.
+19. Click that row: it attaches in a terminal; click again: the same terminal
     comes to the front.
-17. **Stop job**, then confirm: the job stops and moves to Done. Then
+20. **Stop job**, then confirm: the job stops and moves to Done. Then
     **Send message** on it, type a short message and press Enter: the row
     shows "Sending…", leaves Done and runs again under the same id, and
     attaching shows the message and its reply. On a working job, the box
@@ -89,22 +101,22 @@ expect:
 **Dashboard approvals** (start the test chat with
 `claude --permission-mode default`: a chat in auto mode gets no prompts)
 
-18. **Agent Situation Room: Turn On Dashboard Approvals** shows the settings
+21. **Agent Situation Room: Turn On Dashboard Approvals** shows the settings
     entry before adding it.
-19. A Bash prompt shows the call with **Allow** and **Deny**, and each answers
+22. A Bash prompt shows the call with **Allow** and **Deny**, and each answers
     it. A call longer than about eight lines is folded, and **Allow** works
     only after **Show all**.
-20. A subagent's prompt shows on its chat's row, labelled with the agent.
-21. Answer a prompt in the chat instead: the row's buttons go within about a
+23. A subagent's prompt shows on its chat's row, labelled with the agent.
+24. Answer a prompt in the chat instead: the row's buttons go within about a
     second.
-22. Have Claude finish a plan in plan mode: the row reads **Plan approval**.
+25. Have Claude finish a plan in plan mode: the row reads **Plan approval**.
     **Open Plan** brings Claude Code's plan tab to the front (for a chat in
     the terminal, the Markdown preview).
-23. **Approve**: the chat switches to accept edits and starts implementing,
+26. **Approve**: the chat switches to accept edits and starts implementing,
     the plan tabs close and the chat opens.
-24. With a new plan, **Ship in Background**, then confirm: the chat says
+27. With a new plan, **Ship in Background**, then confirm: the chat says
     "Rejected Claude's plan" and moves to Done, and the job's row appears.
-25. **Turn Off Dashboard Approvals** removes the entry from
+28. **Turn Off Dashboard Approvals** removes the entry from
     `~/.claude/settings.json`.
 
 ## Release

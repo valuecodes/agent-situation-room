@@ -1,7 +1,12 @@
 import { basename } from "node:path";
 import * as vscode from "vscode";
 
-import { isSessionId, resumeArgs } from "~/adapters/claude-code/agents-cli";
+import {
+  isSessionId,
+  modeArgs,
+  resumeArgs,
+} from "~/adapters/claude-code/agents-cli";
+import type { PermissionMode } from "~/core/permission-modes";
 import type { AgentSession, BackgroundCheck } from "~/core/types";
 // User-level only: a cloned repository cannot choose the executable.
 import { readClaudePath } from "~/settings";
@@ -22,17 +27,19 @@ const chatLocation = (): vscode.TerminalEditorLocationOptions => {
   };
 };
 
-/** An open terminal this extension started with exactly these arguments. */
+/** An open terminal this extension started with these arguments first
+ * (more may follow, such as a permission mode). */
 const findTerminal = (shellArgs: string[]) =>
   vscode.window.terminals.find((terminal) => {
     if (terminal.exitStatus !== undefined) {
       return false;
     }
     const options = terminal.creationOptions;
+    const args = "shellArgs" in options ? options.shellArgs : undefined;
     return (
-      "shellArgs" in options &&
-      Array.isArray(options.shellArgs) &&
-      options.shellArgs.join("\n") === shellArgs.join("\n")
+      Array.isArray(args) &&
+      shellArgs.length > 0 &&
+      shellArgs.every((arg, index) => args[index] === arg)
     );
   });
 
@@ -72,14 +79,15 @@ const createTerminalIndex = (subscriptions: Subscriptions) => {
   };
 };
 
-/** A new chat: the CLI in a terminal tab in `folder`. */
-const newChat = (folder: string) => {
+/** A new chat: the CLI in a terminal tab in `folder`, in `mode` if given. */
+const newChat = (folder: string, mode?: PermissionMode) => {
   vscode.window
     .createTerminal({
       name: `Claude: ${basename(folder)}`.slice(0, 60),
       cwd: folder,
       // The CLI itself, not a shell: nothing is quoted or interpreted.
       shellPath: readClaudePath(),
+      shellArgs: modeArgs(mode),
       location: chatLocation(),
     })
     .show();
@@ -113,8 +121,9 @@ const createTerminalActions = (subscriptions: Subscriptions) => {
     return { ok: true };
   };
 
-  /** Resumes it in a terminal tab in its folder, or shows the tab it runs in. */
-  const resume = (session: AgentSession) => {
+  /** Resumes it in a terminal tab in its folder, in `mode` if given, or
+   * shows the tab it runs in (whose mode only the chat itself changes). */
+  const resume = (session: AgentSession, mode?: PermissionMode) => {
     if (!canResume(session).ok) {
       return;
     }
@@ -124,7 +133,7 @@ const createTerminalActions = (subscriptions: Subscriptions) => {
         name: `Claude: ${session.title}`.slice(0, 60),
         cwd: session.projectPath,
         shellPath: readClaudePath(),
-        shellArgs: resumeArgs(session.sessionId),
+        shellArgs: [...resumeArgs(session.sessionId), ...modeArgs(mode)],
         location: chatLocation(),
       });
     terminal.show();
