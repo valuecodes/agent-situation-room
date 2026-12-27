@@ -18,6 +18,7 @@ import type {
   WebviewMessage,
 } from "~/view/messages";
 import { rowContext, statusSinceOf } from "~/view/row-details";
+import { canMessage, sendJobMessage } from "~/view/send-message";
 import { shipPlan } from "~/view/ship-plan";
 import type { StartingJob } from "~/view/ship-plan";
 import { snoozeOptions } from "~/view/snooze-options";
@@ -98,6 +99,7 @@ const toRow = (
       adapter?.background?.canRunPlan(session).ok === true,
     canStop: canStop(session, adapter),
     canResumeHere: canResumeHere(session, adapter),
+    canMessage: canMessage(session, adapter),
     manuallyCompleted: marks.manual.has(session.key),
     open: check.kind,
     openReason: check.kind === "chat" ? undefined : check.reason,
@@ -126,6 +128,7 @@ const startingRow = (sourceKey: string, job: StartingJob): SessionRow => ({
   canRunPlan: false,
   canStop: false,
   canResumeHere: false,
+  canMessage: false,
   manuallyCompleted: false,
   open: "none",
   openReason: STARTING_NOTE,
@@ -141,6 +144,8 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
   const running = new Set<string>();
   /** Jobs with a Stop dialog or `claude stop` in flight. */
   const stopping = new Set<string>();
+  /** Jobs with a message box open or a message being sent. */
+  const sending = new Set<string>();
   /** Source chat key -> its job, until the job's own row is listed. */
   const starting = new Map<string, StartingJob>();
 
@@ -193,6 +198,7 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
   };
 
   const shipDeps = { store, running, starting, refresh: options.refresh };
+  const sendDeps = { store, sending, stopping, refresh: options.refresh };
 
   const handle = async (message: WebviewMessage) => {
     if (message.type === "ready") {
@@ -283,7 +289,8 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         if (
           background === undefined ||
           !canStop(session, adapter) ||
-          stopping.has(session.key)
+          stopping.has(session.key) ||
+          sending.has(session.key)
         ) {
           return;
         }
@@ -314,6 +321,10 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
           stopping.delete(session.key);
         }
         options.refresh();
+        return;
+      }
+      case "sendMessage": {
+        await sendJobMessage(sendDeps, session, adapter);
         return;
       }
       case "answerPermission": {

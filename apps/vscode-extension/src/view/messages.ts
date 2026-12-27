@@ -26,6 +26,8 @@ type SessionRow = {
   /** Not openable as a chat here, but it resumes in a terminal in this
    * window (or shows the terminal it already runs in). */
   canResumeHere: boolean;
+  /** A background session that can take a message as its next prompt. */
+  canMessage: boolean;
   /** A job still starting: shown in its chat's place, with no actions. */
   placeholder?: boolean;
   /** Completed because the user marked it (so it can be reopened). */
@@ -99,7 +101,8 @@ type KeyedAction =
   | "attach"
   | "resumeTerminal"
   | "runPlan"
-  | "stopJob";
+  | "stopJob"
+  | "sendMessage";
 
 type ReorderMessage = {
   type: "reorder";
@@ -145,6 +148,7 @@ const KEYED_ACTIONS = new Set<string>([
   "resumeTerminal",
   "runPlan",
   "stopJob",
+  "sendMessage",
 ]);
 const MAX_KEY_LENGTH = 200;
 
