@@ -150,6 +150,11 @@ const createComposer = (deps: ComposeDeps) => {
         typing !== undefined && document.activeElement === typing
           ? { start: typing.selectionStart, end: typing.selectionEnd }
           : undefined;
+      // The box is disabled while sending, which drops its focus: a send
+      // that failed hands it back, with the text still there.
+      if (typing?.disabled === true) {
+        focusNext ||= rows.some((row) => row.key === composing && !row.sending);
+      }
       return () => {
         const box = input();
         if (box !== undefined && (caret !== undefined || focusNext)) {
