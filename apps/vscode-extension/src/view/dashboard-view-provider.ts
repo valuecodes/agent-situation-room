@@ -5,6 +5,7 @@ import type { SessionStore } from "~/core/session-store";
 import type { AgentAdapter, AgentSession } from "~/core/types";
 import {
   answerApproval,
+  answerQuestion,
   openApprovalPlan,
   planNotOpened,
   rowApprovalOf,
@@ -360,6 +361,14 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         if (!answerApproval(session, adapter, message.id, message.decision)) {
           void vscode.window.showInformationMessage(
             `The permission prompt in "${session.title}" was already answered or has changed: check the row again.`
+          );
+        }
+        return;
+      }
+      case "answerQuestion": {
+        if (!answerQuestion(session, adapter, message.id, message.choices)) {
+          void vscode.window.showInformationMessage(
+            `The question in "${session.title}" was already answered or has changed: check the row again.`
           );
         }
         return;

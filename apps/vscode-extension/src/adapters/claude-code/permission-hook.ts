@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { askWindows, readKey } from "~/adapters/claude-code/approval-client";
 import {
   approvalsDir,
-  hookOutput,
   KEY_FILE,
   requestFromHookInput,
 } from "~/adapters/claude-code/approval-protocol";
+import { hookOutput } from "~/adapters/claude-code/hook-decision";
 import { HOOK_WAIT_MS } from "~/adapters/claude-code/hook-settings";
 
 // The PermissionRequest hook Claude Code runs for each permission prompt, once
@@ -41,7 +41,6 @@ const main = async () => {
   if (raw === undefined) {
     return;
   }
-  // Question prompts are never forwarded (see NEVER_FORWARDED).
   const request = requestFromHookInput(JSON.parse(raw), randomUUID());
   if (request === undefined) {
     return;
@@ -53,8 +52,8 @@ const main = async () => {
     return;
   }
   const decision = await askWindows(approvalsDir(), request, HOOK_WAIT_MS, key);
-  // A plan approval echoes this hook's own copy of the input, never a
-  // window's: the window sent only the decision.
+  // A plan approval or an answered question echoes this hook's own copy of
+  // the input, never a window's: the window sent only the decision.
   const output =
     decision === undefined
       ? undefined

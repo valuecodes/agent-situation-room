@@ -14,6 +14,7 @@ import {
   statusLabel,
   timeTooltip,
 } from "~/webview/format";
+import { renderQuestionForm } from "~/webview/question-form";
 import { renderQuestions } from "~/webview/questions";
 
 type RowOptions = {
@@ -24,6 +25,8 @@ type RowOptions = {
   /** The row whose message box is open, its text and why it can't be
    * sent (after a refused Send). */
   composer?: { key: string; draft: string; error?: string };
+  /** Options picked for a question but not sent yet (by prompt id). */
+  picks: ReadonlyMap<string, number[][]>;
 };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -275,7 +278,16 @@ const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
   }
   const body = el("div", "body");
   body.append(line, meta);
-  if (row.approval !== undefined) {
+  if (row.approval?.questions !== undefined) {
+    body.append(
+      renderQuestionForm(
+        row,
+        row.approval,
+        row.approval.questions,
+        options.picks
+      )
+    );
+  } else if (row.approval !== undefined) {
     body.append(
       renderApproval(
         row,

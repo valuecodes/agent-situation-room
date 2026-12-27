@@ -2,28 +2,49 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { PLAN_TOOL } from "~/adapters/claude-code/hook-decision";
+import {
+  promptQuestions,
+  QUESTION_TOOL,
+} from "~/adapters/claude-code/question-prompt";
+import { parseChoices } from "~/core/prompts";
+import type { ApprovalDecision, PromptQuestion } from "~/core/types";
+
 // The wire format between the PermissionRequest hook script (one per pending
 // prompt) and the VS Code windows that can answer it. Newline-delimited JSON
 // over Unix sockets in a folder only this user can open. Plain Node: shared by
 // the hook script bundle and the extension host.
 //
-// A window's reply is only `allow`, `deny` or `handoff`. For a tool call the
+// A window's reply is only `allow`, `deny`, `handoff`, or the option indexes
+// that answer a question (`AskUserQuestion`). For a tool call the
 // hook sends just that (a `handoff` there gives no decision at all). A plan
 // approval (`ExitPlanMode`) cannot be allowed without `updatedInput`: the
 // hook echoes back its own copy of the call's input, unchanged, and switches
 // that one session to accept-edits mode, the way the chat's own approve
 // option does. A plan's `handoff` (its plan went to a background job) denies
 // it with a fixed message and stops the chat, so it does not carry on by
-// itself. Nothing a window sends ends up in any of these, so no reply can
-// change a command or a plan, or add a lasting permission rule: the most a
-// reply can do is answer the one prompt it was sent for. A reply counts only
+// itself. A question is answered with the hook's own copy of the input plus
+// the labels it finds at those indexes. No text a window sends ends up in any
+// of these, so no reply can change a command or a plan, answer with anything
+// Claude did not offer, or add a lasting permission rule: the most a reply can
+// do is answer the one prompt it was sent for. A reply counts only
 // when signed with the key that turning approvals on created, so a socket that
 // merely sits in the folder cannot answer.
 
-type Decision = "allow" | "deny" | "handoff";
+/** How a reply that carries `choices` names itself on the wire. */
+const ANSWER = "answer";
 
-const isDecision = (value: unknown): value is Decision =>
-  value === "allow" || value === "deny" || value === "handoff";
+/** A reply's decision, or `undefined` for anything unknown. */
+const decisionOf = (
+  reply: Record<string, unknown>
+): ApprovalDecision | undefined => {
+  const { decision } = reply;
+  if (decision === "allow" || decision === "deny" || decision === "handoff") {
+    return decision;
+  }
+  const choices = decision === ANSWER ? parseChoices(reply.choices) : undefined;
+  return choices === undefined ? undefined : { choices };
+};
 
 type ApprovalRequest = {
   type: "request";
@@ -56,27 +77,16 @@ const MAX_ID_LENGTH = 100;
 const MAX_TOOL_NAME_LENGTH = 200;
 const MAX_AGENT_TYPE_LENGTH = 100;
 
-/**
- * Prompts the hook never forwards: a question needs an answer that allow or
- * deny cannot give, and answering a question stays in the chat.
- */
-const NEVER_FORWARDED = new Set(["AskUserQuestion"]);
-
-/** The plan approval prompt. */
-const PLAN_TOOL = "ExitPlanMode";
-/** The permission mode an approved plan switches its session to. */
-const MODE_AFTER_PLAN = "acceptEdits";
-
-const DENY_MESSAGE = "Denied from the Agent Situation Room dashboard.";
-const HANDOFF_MESSAGE =
-  "The user handed this plan to a background /ship-feature job from the Agent Situation Room dashboard. Do not implement it here.";
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A plan prompt carries the plan text; without it, it is not forwarded. */
 const isPlanInput = (toolInput: unknown) =>
   isRecord(toolInput) && typeof toolInput.plan === "string";
+
+/** A question the dashboard cannot answer stays in the chat, read only here. */
+const isUnanswerable = (toolName: string, toolInput: unknown) =>
+  toolName === QUESTION_TOOL && promptQuestions(toolInput) === undefined;
 
 const isShortString = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max;
@@ -97,7 +107,7 @@ const requestFromHookInput = (
   if (
     !isShortString(sessionId, MAX_ID_LENGTH) ||
     !isShortString(toolName, MAX_TOOL_NAME_LENGTH) ||
-    NEVER_FORWARDED.has(toolName) ||
+    isUnanswerable(toolName, input.tool_input) ||
     (toolName === PLAN_TOOL && !isPlanInput(input.tool_input))
   ) {
     return undefined;
@@ -122,7 +132,8 @@ const parseRequest = (value: unknown): ApprovalRequest | undefined => {
   if (
     !isShortString(id, MAX_ID_LENGTH) ||
     !isShortString(sessionId, MAX_ID_LENGTH) ||
-    !isShortString(toolName, MAX_TOOL_NAME_LENGTH)
+    !isShortString(toolName, MAX_TOOL_NAME_LENGTH) ||
+    isUnanswerable(toolName, toolInput)
   ) {
     return undefined;
   }
@@ -138,15 +149,24 @@ const parseRequest = (value: unknown): ApprovalRequest | undefined => {
 
 const isKey = (key: Buffer) => key.length === KEY_BYTES;
 
-const sign = (key: Buffer, id: string, decision: Decision) =>
-  createHmac("sha256", key).update(`${id}:${decision}`).digest();
+/** Covers the picked options too, so a signed answer cannot be altered. */
+const sign = (key: Buffer, id: string, decision: ApprovalDecision) =>
+  createHmac("sha256", key)
+    .update(
+      typeof decision === "string"
+        ? `${id}:${decision}`
+        : `${id}:${ANSWER}:${JSON.stringify(decision.choices)}`
+    )
+    .digest();
 
 /** A window's signed reply, as one line. */
-const replyLine = (key: Buffer, id: string, decision: Decision) =>
+const replyLine = (key: Buffer, id: string, decision: ApprovalDecision) =>
   `${JSON.stringify({
     type: "decision",
     id,
-    decision,
+    ...(typeof decision === "string"
+      ? { decision }
+      : { decision: ANSWER, choices: decision.choices }),
     mac: sign(key, id, decision).toString("hex"),
   })}\n`;
 
@@ -158,7 +178,7 @@ const parseReply = (
   value: unknown,
   id: string,
   key: Buffer
-): Decision | undefined => {
+): ApprovalDecision | undefined => {
   if (
     !isKey(key) ||
     !isRecord(value) ||
@@ -168,8 +188,8 @@ const parseReply = (
   ) {
     return undefined;
   }
-  const { decision } = value;
-  if (!isDecision(decision)) {
+  const decision = decisionOf(value);
+  if (decision === undefined) {
     return undefined;
   }
   const expected = sign(key, id, decision);
@@ -177,55 +197,6 @@ const parseReply = (
   return given.length === expected.length && timingSafeEqual(given, expected)
     ? decision
     : undefined;
-};
-
-/**
- * The documented decision: `behavior` alone (and a deny reason). Approving a
- * plan also echoes the hook's own `toolInput` unchanged and switches the
- * session (only) to accept-edits mode. A plan is denied only when handed
- * off: with a fixed message, and `interrupt` so the chat stops instead of
- * carrying on in plan mode. A `handoff` of anything else is no decision.
- */
-const decisionFor = (
-  decision: Decision,
-  toolName: string,
-  toolInput: unknown
-) => {
-  if (decision === "handoff") {
-    return toolName === PLAN_TOOL
-      ? { behavior: "deny", message: HANDOFF_MESSAGE, interrupt: true }
-      : undefined;
-  }
-  if (decision === "deny") {
-    return { behavior: "deny", message: DENY_MESSAGE };
-  }
-  return toolName === PLAN_TOOL
-    ? {
-        behavior: "allow",
-        updatedInput: toolInput,
-        updatedPermissions: [
-          { type: "setMode", mode: MODE_AFTER_PLAN, destination: "session" },
-        ],
-      }
-    : { behavior: "allow" };
-};
-
-/** What the hook prints for the prompt it read from its own stdin, or
- * `undefined` to print nothing (the prompt stays as Claude Code shows it). */
-const hookOutput = (
-  decision: Decision,
-  toolName: string,
-  toolInput: unknown
-) => {
-  const answer = decisionFor(decision, toolName, toolInput);
-  return answer === undefined
-    ? undefined
-    : {
-        hookSpecificOutput: {
-          hookEventName: "PermissionRequest",
-          decision: answer,
-        },
-      };
 };
 
 /** Reads newline-delimited JSON; gives up on a line over the cap. */
@@ -264,8 +235,10 @@ type ApprovalSummary = {
   complete: boolean;
   /** Claude's one-line description of the call, when the tool has one. */
   description?: string;
-  /** A plan approval rather than a tool call. */
-  kind: "tool" | "plan";
+  /** A plan approval or a question, rather than a tool call. */
+  kind: "tool" | "plan" | "question";
+  /** What a question prompt asks, with every option. */
+  questions?: PromptQuestion[];
   /** The plan's file, as Claude Code named it (checked before opening). */
   planFile?: string;
   /** The title Claude Code gives its own plan tab for this plan. */
@@ -498,6 +471,17 @@ const summarizeRequest = (
   if (toolName === PLAN_TOOL) {
     return summarizePlan(toolInput);
   }
+  const questions =
+    toolName === QUESTION_TOOL ? promptQuestions(toolInput) : undefined;
+  if (questions !== undefined) {
+    return {
+      line: `Question: ${oneLine(questions[0]?.question ?? "")}`,
+      detail: "",
+      complete: true,
+      kind: "question",
+      questions,
+    };
+  }
   const description = stringField(toolInput, "description");
   if (description === undefined || !isRecord(toolInput)) {
     return summarizeCall(toolName, toolInput);
@@ -509,10 +493,9 @@ const summarizeRequest = (
   };
 };
 
-export type { ApprovalRequest, Decision };
+export type { ApprovalRequest };
 export {
   approvalsDir,
-  hookOutput,
   KEY_BYTES,
   KEY_FILE,
   lineReader,

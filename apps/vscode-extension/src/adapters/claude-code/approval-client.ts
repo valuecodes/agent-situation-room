@@ -8,10 +8,9 @@ import {
   lineReader,
   parseReply,
 } from "~/adapters/claude-code/approval-protocol";
-import type {
-  ApprovalRequest,
-  Decision,
-} from "~/adapters/claude-code/approval-protocol";
+import type { ApprovalRequest } from "~/adapters/claude-code/approval-protocol";
+import { hookOutput } from "~/adapters/claude-code/hook-decision";
+import type { ApprovalDecision } from "~/core/types";
 
 // The hook script's side: offer one pending prompt to every VS Code window
 // listening in the approvals folder and take the first answer signed with the
@@ -82,14 +81,15 @@ const readKey = async (path: string): Promise<Buffer | undefined> => {
 
 /**
  * Resolves to the first window's answer signed with `key`, or `undefined`
- * for none.
+ * for none. A signed answer that does not suit this prompt is skipped, so it
+ * cannot keep another window from answering.
  */
 const askWindows = async (
   dir: string,
   request: ApprovalRequest,
   timeoutMs: number,
   key: Buffer
-): Promise<Decision | undefined> => {
+): Promise<ApprovalDecision | undefined> => {
   if (!(await isPrivateDir(dir))) {
     return undefined;
   }
@@ -101,7 +101,7 @@ const askWindows = async (
     const sockets: Socket[] = [];
     let open = paths.length;
     let settled = false;
-    const finish = (decision: Decision | undefined) => {
+    const finish = (decision: ApprovalDecision | undefined) => {
       if (settled) {
         return;
       }
@@ -136,7 +136,11 @@ const askWindows = async (
         lineReader(
           (value) => {
             const decision = parseReply(value, request.id, key);
-            if (decision !== undefined) {
+            if (
+              decision !== undefined &&
+              hookOutput(decision, request.toolName, request.toolInput) !==
+                undefined
+            ) {
               finish(decision);
             }
           },

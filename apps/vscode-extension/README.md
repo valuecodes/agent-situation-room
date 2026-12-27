@@ -14,8 +14,8 @@ Anthropic.
   snooze, reorder or finish the rest.
 - **Follow background jobs:** attach to them, message them or stop them.
   Message an idle chat from its row, too: it continues in the background.
-- **Answer from the dashboard (opt-in):** allow or deny permission prompts and
-  approve plans.
+- **Answer from the dashboard (opt-in):** allow or deny permission prompts,
+  approve plans and answer Claude's questions.
 - **Local only:** no network connections of its own and no telemetry.
 
 ## Get started
@@ -36,10 +36,10 @@ approvals are not available on Windows; see [Limitations](#limitations).
 
 ## How it fits in
 
-It is a situation room, not a replacement: questions and all coding work stay
-in the original Claude Code chat. Permission prompts and plan approvals do too,
-unless you turn on [dashboard approvals](#dashboard-approvals) to answer one at
-a time from the dashboard. Claude Code is the
+It is a situation room, not a replacement: all coding work stays in the
+original Claude Code chat. Permission prompts, plan approvals and questions do
+too, unless you turn on [dashboard approvals](#dashboard-approvals) to answer
+one at a time from the dashboard. Claude Code is the
 first supported agent; the adapter interface (`src/core/types.ts`) leaves room
 for others later.
 
@@ -114,8 +114,10 @@ The preview line shows the pending question or tool call (e.g.
 Claude wrote. While Claude waits for an answer to a question, the row lists
 every question instead, each with its options as small chips (up to four,
 then "+N more") and whether more than one can be picked. That is for reading
-only: you answer in the chat, and clicking the row opens it. The preview, the
-questions, the permission mode and the gauge need `history.enabled` (see
+only: you answer in the chat, and clicking the row opens it. With
+[dashboard approvals](#dashboard-approvals) on, most questions get buttons to
+answer them on the row instead. The preview, the read-only questions, the
+permission mode and the gauge need `history.enabled` (see
 [Settings](#settings)).
 
 The project shows only when **All projects** is selected. A conversation whose
@@ -268,14 +270,25 @@ Claude Code's plan tab is found by its title (the plan's `# heading`). When two
 waiting plans share a title, the dashboard leaves both tabs alone. To not
 approve a plan, or to give feedback, answer it in the chat.
 
+A row waiting on a question (`AskUserQuestion`) shows each question with its
+options and their descriptions as buttons:
+
+- **One question with one pick** is answered by clicking the option.
+- **Several questions, or one that takes more than one pick,** let you pick
+  first; **Answer** sends them all once every question has a pick.
+- **Answer in Chat** opens the chat, for an answer in your own words: the
+  dashboard only sends options Claude offered.
+
+A question whose options have previews, or with more text than fits a row
+(about 4,000 characters), is shown read only and answered in the chat.
+
 Each click answers the very prompt it was shown for: if that prompt was
 answered in the chat or replaced meanwhile, nothing is answered and a message
 says so.
 
 The dashboard never adds a permission rule: there is no "always allow" here.
 The only mode change is an approved plan's switch to accept edits, for that
-chat only. Questions (`AskUserQuestion`) are never offered: they are shown
-read only and answered in the chat. Claude Code still shows its own prompt in
+chat only. Claude Code still shows its own prompt in
 the chat at the same time, and the first answer wins, so you can answer in
 either place.
 
@@ -288,7 +301,7 @@ How it works:
   to it, in this extension's storage folder. Nothing else in the settings file
   changes, and a change Claude Code makes to it at the same moment is kept.
   **Turn Off Dashboard Approvals** removes the entry, the script and the key.
-- **For each permission prompt**, in every Claude Code session on this machine,
+- **For each permission prompt, plan and question**, in every Claude Code session on this machine,
   Claude Code runs the hook with `node`. It offers the prompt to each VS Code
   window that shows the dashboard (or keeps it current with `pollWhenHidden`),
   over a Unix socket in `~/.cache/agent-situation-room/approvals`. The hook
@@ -298,11 +311,12 @@ How it works:
 - **It fails safe.** With no window listening, or on any error, the hook gives
   no answer and exits at once, and the prompt stays as Claude Code shows it.
   The hook prints only `allow` or `deny`, never changed input or permission
-  rules. Approving a plan is the one exception Claude Code requires: the hook
+  rules. Claude Code requires two exceptions. Approving a plan: the hook
   sends back its own copy of the plan unchanged and sets accept-edits mode for
-  that session. Shipping a plan in the background denies it with a fixed
-  message and stops the chat (`interrupt`). A window only ever sends the
-  decision.
+  that session. Answering a question: it sends back its own copy of the
+  questions with the picked options as the answers. Shipping a plan in the
+  background denies it with a fixed message and stops the chat (`interrupt`).
+  A window only ever sends the decision, or the numbers of the picked options.
 - **A prompt answered in the chat** leaves the dashboard within about a second,
   when the session's status moves on. Claude Code does not stop the hook then,
   so the window closes its connection and the hook exits. A prompt still open

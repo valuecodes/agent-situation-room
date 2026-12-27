@@ -62,22 +62,24 @@ Debug with the root **Run Agent Situation Room** launch configuration (F5).
 
 ## Footguns / Gotchas
 
-1. **Compliance boundaries** - no Anthropic API, Agent SDK or credentials,
-   and nothing that answers a question. Only documented Claude Code
+1. **Compliance boundaries** - no Anthropic API, Agent SDK or credentials.
+   Only documented Claude Code
    interfaces: `claude agents --json`, the `vscode://anthropic.claude-code/open`
    URI, transcript paths and, for dashboard approvals only, a
    `PermissionRequest` hook. That hook and its one entry in Claude Code's user
    settings are added and removed only by the user's own Turn On/Turn Off
    commands, after showing the entry. It answers one prompt with `allow` or
    `deny` after the user clicks; never `updatedInput` or
-   `updatedPermissions`, and any failure means no decision. The one exception
-   is approving a plan (`ExitPlanMode`), which Claude Code cannot allow
-   without them: the hook echoes its own stdin `tool_input` unchanged and
+   `updatedPermissions`, and any failure means no decision. The two exceptions
+   are prompts Claude Code cannot allow without them. Approving a plan
+   (`ExitPlanMode`): the hook echoes its own stdin `tool_input` unchanged and
    sets `acceptEdits` for the session only. The dashboard denies a plan only
    to hand it off, once its background `/ship-feature` job has started: a
    fixed message plus `interrupt`, so the chat stops instead of implementing
-   it too. A window sends only the decision. Questions
-   (`AskUserQuestion`) are never forwarded: a row shows them read only. Content
+   it too. Answering a question (`AskUserQuestion`), only with options Claude
+   offered: the hook echoes its own `tool_input` plus `answers`, built from the
+   option indexes the user picked. A window sends only the decision or those
+   indexes, never text; free-text answers stay in the chat. Content
    is read only for titles and history (`history.enabled`, on by default),
    capped, and `stat` only when that is off.
 2. **`claudePath` and `history.enabled` are machine-scoped** and read through

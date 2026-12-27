@@ -11,9 +11,13 @@ import {
   replyLine,
   summarizeRequest,
 } from "~/adapters/claude-code/approval-protocol";
-import type { Decision } from "~/adapters/claude-code/approval-protocol";
 import { HOOK_WAIT_MS } from "~/adapters/claude-code/hook-settings";
-import type { PendingApproval, SessionStatus } from "~/core/types";
+import { waitStatusOf } from "~/core/prompts";
+import type {
+  ApprovalDecision,
+  PendingApproval,
+  SessionStatus,
+} from "~/core/types";
 
 // This window's end of dashboard approvals: a Unix socket in the private
 // approvals folder. The hook script connects once per permission prompt and
@@ -268,7 +272,11 @@ const createApprovalBridge = (options: BridgeOptions) => {
   };
 
   /** Answers one prompt of the session. False when it is no longer pending. */
-  const decide = (sessionId: string, id: string, decision: Decision) => {
+  const decide = (
+    sessionId: string,
+    id: string,
+    decision: ApprovalDecision
+  ) => {
     const entry = pending.get(id);
     if (
       entry === undefined ||
@@ -299,7 +307,7 @@ const createApprovalBridge = (options: BridgeOptions) => {
       if (
         entry.receivedAt < readStart - PRUNE_GRACE_MS &&
         status !== undefined &&
-        status !== "permission"
+        status !== waitStatusOf(entry.kind)
       ) {
         pending.delete(id);
         entry.socket.destroy();

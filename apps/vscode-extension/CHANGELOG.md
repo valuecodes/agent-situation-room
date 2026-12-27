@@ -6,6 +6,8 @@
   top of VS Code, and sends with no confirmation dialog. The box says when
   sending stops a job's current turn.
 - An idle chat can be messaged too: it continues in the background as a job.
+- Answer Claude's questions from the dashboard by picking from their options.
+  Part of dashboard approvals: if you have them on, this comes with the update.
 
 ## 0.1.0
 

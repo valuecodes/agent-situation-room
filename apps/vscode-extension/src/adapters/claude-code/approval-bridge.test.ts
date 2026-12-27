@@ -69,6 +69,24 @@ const askPlan = (id: string, sessionId: string, heading: string) =>
     KEY
   );
 
+const askQuestion = (id: string) =>
+  askWindows(
+    dir,
+    {
+      type: "request",
+      id,
+      sessionId: "s1",
+      toolName: "AskUserQuestion",
+      toolInput: {
+        questions: [
+          { question: "Which?", options: [{ label: "A" }, { label: "B" }] },
+        ],
+      },
+    },
+    5000,
+    KEY
+  );
+
 const until = async (check: () => boolean) => {
   await vi.waitFor(() => {
     expect(check()).toBe(true);
@@ -234,6 +252,34 @@ describe.skipIf(process.platform === "win32")("approval bridge", () => {
     void ask("new");
     await until(() => bridge.pendingFor("s1")?.id === "new");
     expect(bridge.pendingFor("s1")?.id).toBe("new");
+  });
+
+  it("answers a question, skipping a reply that does not suit it", async () => {
+    const first = await startBridge("w1");
+    const second = await startBridge("w2");
+    const answer = askQuestion("q1");
+    await until(
+      () =>
+        first.pendingFor("s1") !== undefined &&
+        second.pendingFor("s1") !== undefined
+    );
+    first.decide("s1", "q1", "allow");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(second.pendingFor("s1")?.kind).toBe("question");
+    second.decide("s1", "q1", { choices: [[1]] });
+    expect(await answer).toEqual({ choices: [[1]] });
+  });
+
+  it("keeps a question only while its session waits on one", async () => {
+    const bridge = await startBridge("w1");
+    const answer = askQuestion("q1");
+    await until(() => bridge.pendingFor("s1") !== undefined);
+    const later = (bridge.pendingFor("s1")?.receivedAt ?? 0) + 10_000;
+    bridge.prune(() => "question", later);
+    expect(bridge.pendingFor("s1")).toBeDefined();
+    bridge.prune(() => "permission", later);
+    expect(bridge.pendingFor("s1")).toBeUndefined();
+    expect(await answer).toBeUndefined();
   });
 
   it("lets go of prompts whose session moved on", async () => {
