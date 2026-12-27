@@ -25,10 +25,10 @@ path in every later command. Do not `cd`, and do not use `$(…)` or shell varia
    to run Claude Code from a VS Code integrated terminal: in a WSL or Remote SSH
    window, use that window's terminal so the extension installs on the remote host.
 4. **Verify.** Run `code --list-extensions --show-versions` and confirm it lists
-   `local.agent-situation-room@<version>`, where `<version>` is the `version` in
+   `valuecodes.agent-situation-room@<version>`, where `<version>` is the `version` in
    `<root>/apps/vscode-extension/package.json`. Every tree builds the same version,
    so also compare the build itself. Find the installed folder with
-   `ls -d ~/.vscode-server/extensions/local.agent-situation-room-* ~/.vscode/extensions/local.agent-situation-room-* 2>/dev/null`,
+   `ls -d ~/.vscode-server/extensions/valuecodes.agent-situation-room-* ~/.vscode/extensions/valuecodes.agent-situation-room-* 2>/dev/null`,
    (it exits non-zero when one of the two locations does not exist; only the
    printed folder matters), then run `cmp <installed folder>/dist/extension.cjs <root>/apps/vscode-extension/dist/extension.cjs`.
    No output means it matches. If no folder is found, say the build could not be

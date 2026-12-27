@@ -10,7 +10,9 @@ This directory inherits `/AGENTS.md`. This file lists only additions and overrid
   coding agent conversations with their status and opens the native chat.
 - Claude Code is the only provider. Providers implement `AgentAdapter` in
   `src/core/types.ts`; keep that interface minimal.
-- User-facing docs, settings and limitations live in `README.md`.
+- User-facing docs, settings and limitations live in `README.md`, which is also
+  the Marketplace page. Development, manual checks and releasing are in
+  `CONTRIBUTING.md`.
 
 ---
 

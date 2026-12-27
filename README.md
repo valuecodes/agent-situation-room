@@ -2,7 +2,8 @@
 
 A VS Code extension that shows a local dashboard of your coding agent (Claude Code)
 conversations. See [`apps/vscode-extension/README.md`](apps/vscode-extension/README.md)
-for features, settings and limitations.
+for features, settings and limitations, and
+[`CONTRIBUTING.md`](apps/vscode-extension/CONTRIBUTING.md) for development and releasing.
 
 ## What's inside
 

@@ -59,4 +59,16 @@ const hasShipFeature = async (configDir: string, projectPath: string) => {
   return false;
 };
 
-export { checkPlanFile, hasShipFeature };
+/** The folders among `projectPaths` whose chats can run `/ship-feature`. */
+const foldersWithShipFeature = async (
+  configDir: string,
+  projectPaths: Iterable<string>
+): Promise<Set<string>> => {
+  const folders = [...new Set(projectPaths)];
+  const found = await Promise.all(
+    folders.map((folder) => hasShipFeature(configDir, folder))
+  );
+  return new Set(folders.filter((_, index) => found[index] === true));
+};
+
+export { checkPlanFile, foldersWithShipFeature, hasShipFeature };

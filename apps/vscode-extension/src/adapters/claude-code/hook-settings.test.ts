@@ -21,7 +21,7 @@ import {
 } from "~/adapters/claude-code/hook-settings";
 
 const SCRIPT =
-  "/home/me/.vscode-server/data/User/globalStorage/local.agent-situation-room/permission-hook.cjs";
+  "/home/me/.vscode-server/data/User/globalStorage/valuecodes.agent-situation-room/permission-hook.cjs";
 const COMMAND = `node "${SCRIPT}"`;
 
 const add = (settings: unknown) => withApprovalHook(settings, COMMAND);

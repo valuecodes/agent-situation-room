@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   checkPlanFile,
+  foldersWithShipFeature,
   hasShipFeature,
 } from "~/adapters/claude-code/plan-file";
 
@@ -75,6 +76,26 @@ describe("plan file", () => {
       await expect(
         checkPlanFile(configDir, join(plans, "gone-plan.md"))
       ).resolves.toBeUndefined();
+    });
+  });
+
+  describe("foldersWithShipFeature", () => {
+    it("keeps the folders with a project command", async () => {
+      const [a, b] = [join(root, "a"), join(root, "b")];
+      const skill = join(a, ".claude", "skills", "ship-feature");
+      await mkdir(skill, { recursive: true });
+      await writeFile(join(skill, "SKILL.md"), "x");
+      await expect(
+        foldersWithShipFeature(configDir, [a, b, a])
+      ).resolves.toEqual(new Set([a]));
+    });
+
+    it("keeps every folder with a user command", async () => {
+      await mkdir(join(configDir, "commands"));
+      await writeFile(join(configDir, "commands", "ship-feature.md"), "x");
+      await expect(
+        foldersWithShipFeature(configDir, ["/a", "/b"])
+      ).resolves.toEqual(new Set(["/a", "/b"]));
     });
   });
 
