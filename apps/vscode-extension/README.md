@@ -154,7 +154,8 @@ conversation:
   here and is not running: the previous behavior, a window of its own with
   the chat panel.
 - **Resume in a mode…**, for a chat that is not running and not a background
-  job: pick a permission mode, and the chat resumes in a terminal tab here
+  job (hidden while live status is unavailable, since a chat may be running
+  then): pick a permission mode, and the chat resumes in a terminal tab here
   with `claude --resume <session id> --permission-mode <mode>`, from any
   folder. **Keep its mode** passes none, and Claude Code resumes it in the
   mode it last ran in. A running chat changes mode only in the chat

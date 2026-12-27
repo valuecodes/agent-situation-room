@@ -18,7 +18,8 @@ import type {
   SessionRow,
   WebviewMessage,
 } from "~/view/messages";
-import { modeOf, pickMode } from "~/view/mode-picker";
+import { canResumeInMode } from "~/view/resume-in-mode";
+import { resumeInMode } from "~/view/resume-in-mode-action";
 import { rowContext, statusSinceOf } from "~/view/row-details";
 import { sendRowMessage } from "~/view/send-message";
 import { shipPlan } from "~/view/ship-plan";
@@ -50,6 +51,8 @@ type RowMarks = {
   contextWindow: number;
   /** Rows with a message being sent. */
   sending: ReadonlySet<string>;
+  /** No provider failed to report live status in the last refresh. */
+  liveKnown: boolean;
 };
 
 const STOP_CONFIRM = "Stop Job";
@@ -68,17 +71,6 @@ const canResumeHere = (
   adapter !== undefined &&
   adapter.canOpen(session).kind !== "chat" &&
   adapter.terminal?.canResume(session).ok === true;
-
-/** A chat that is not running resumes in a terminal here in a mode you
- * pick, from any folder. A running one changes mode only in the chat, and a
- * background job keeps its saved mode. */
-const canResumeInMode = (
-  session: AgentSession,
-  adapter: AgentAdapter | undefined
-) =>
-  !session.live &&
-  session.background !== true &&
-  adapter?.terminal?.canResume(session).ok === true;
 
 const toRow = (
   session: AgentSession,
@@ -116,7 +108,7 @@ const toRow = (
     canResumeHere: canResumeHere(session, adapter),
     canMessage: canMessage(session, adapter),
     sending: marks.sending.has(session.key),
-    canResumeInMode: canResumeInMode(session, adapter),
+    canResumeInMode: canResumeInMode(session, adapter, marks.liveKnown),
     manuallyCompleted: marks.manual.has(session.key),
     open: check.kind,
     openReason: check.kind === "chat" ? undefined : check.reason,
@@ -179,6 +171,7 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
       now: Date.now(),
       contextWindow: options.contextWindow(),
       sending,
+      liveKnown: snapshot.errors.length === 0,
     };
     for (const [key, job] of starting) {
       const listed = snapshot.sessions.some(
@@ -276,26 +269,7 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         return;
       }
       case "resumeInMode": {
-        if (!canResumeInMode(session, adapter)) {
-          return;
-        }
-        const choice = await pickMode({
-          title: `Resume "${session.title}" in a terminal tab`,
-          keepLabel: "Keep its mode",
-          keepDetail: "The mode it last ran in",
-          current: session.permissionMode,
-        });
-        // Read again: it may have started running while the picker was open.
-        const current = store.find(session.key);
-        if (choice !== undefined && current !== undefined) {
-          if (canResumeInMode(current, adapter)) {
-            adapter.terminal?.resume(current, modeOf(choice));
-          } else {
-            void vscode.window.showInformationMessage(
-              `"${current.title}" started running, so it was not resumed. Change its mode in the chat with Shift+Tab.`
-            );
-          }
-        }
+        await resumeInMode(store, session, adapter);
         return;
       }
       case "markCompleted": {

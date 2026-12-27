@@ -5,9 +5,10 @@ import {
   isSessionId,
   modeArgs,
   resumeArgs,
+  startsWithArgs,
 } from "~/adapters/claude-code/agents-cli";
 import type { PermissionMode } from "~/core/permission-modes";
-import type { AgentSession, BackgroundCheck } from "~/core/types";
+import type { AgentSession, BackgroundCheck, Resumed } from "~/core/types";
 // User-level only: a cloned repository cannot choose the executable.
 import { readClaudePath } from "~/settings";
 
@@ -35,11 +36,8 @@ const findTerminal = (shellArgs: string[]) =>
       return false;
     }
     const options = terminal.creationOptions;
-    const args = "shellArgs" in options ? options.shellArgs : undefined;
     return (
-      Array.isArray(args) &&
-      shellArgs.length > 0 &&
-      shellArgs.every((arg, index) => args[index] === arg)
+      "shellArgs" in options && startsWithArgs(options.shellArgs, shellArgs)
     );
   });
 
@@ -123,20 +121,25 @@ const createTerminalActions = (subscriptions: Subscriptions) => {
 
   /** Resumes it in a terminal tab in its folder, in `mode` if given, or
    * shows the tab it runs in (whose mode only the chat itself changes). */
-  const resume = (session: AgentSession, mode?: PermissionMode) => {
+  const resume = (session: AgentSession, mode?: PermissionMode): Resumed => {
     if (!canResume(session).ok) {
-      return;
+      return "refused";
     }
-    const terminal =
-      terminalFor(session) ??
-      vscode.window.createTerminal({
+    const open = terminalFor(session);
+    if (open !== undefined) {
+      open.show();
+      return "shown";
+    }
+    vscode.window
+      .createTerminal({
         name: `Claude: ${session.title}`.slice(0, 60),
         cwd: session.projectPath,
         shellPath: readClaudePath(),
         shellArgs: [...resumeArgs(session.sessionId), ...modeArgs(mode)],
         location: chatLocation(),
-      });
-    terminal.show();
+      })
+      .show();
+    return "started";
   };
 
   return { canResume, resume, newChat };

@@ -268,7 +268,12 @@ const runPlan = async (
           (entry.startedAt ?? 0) >= clickedAt
       );
     if (!started) {
-      void vscode.window.showErrorMessage(result.error);
+      // The CLI refuses bypass as root, and a policy can turn it off.
+      const hint =
+        mode === "bypassPermissions" && !result.timedOut
+          ? " Claude Code refuses bypass permissions as root or when a policy turns it off: set agentSituationRoom.background.permissionMode to auto."
+          : "";
+      void vscode.window.showErrorMessage(`${result.error}${hint}`);
       return "failed";
     }
   }
