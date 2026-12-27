@@ -96,10 +96,33 @@ describe("parseWebviewMessage", () => {
     expect(parseWebviewMessage({ type: "resumeTerminal" })).toBeUndefined();
   });
 
-  it("takes only the key for a message: the text is asked in the host", () => {
+  it("takes a typed message with its row key, and nothing else", () => {
     expect(
-      parseWebviewMessage({ type: "sendMessage", key: "k", text: "rm -rf" })
-    ).toStrictEqual({ type: "sendMessage", key: "k" });
+      parseWebviewMessage({
+        type: "sendMessage",
+        key: "k",
+        text: "Fix the test\nthen push",
+        cwd: "/etc",
+      })
+    ).toStrictEqual({
+      type: "sendMessage",
+      key: "k",
+      text: "Fix the test\nthen push",
+    });
+  });
+
+  it("drops a message whose text cannot be sent, or with no key", () => {
+    const base = { type: "sendMessage", key: "k" };
+    expect(parseWebviewMessage(base)).toBeUndefined();
+    expect(parseWebviewMessage({ ...base, text: 5 })).toBeUndefined();
+    expect(parseWebviewMessage({ ...base, text: "   " })).toBeUndefined();
+    expect(parseWebviewMessage({ ...base, text: "a\0b" })).toBeUndefined();
+    expect(
+      parseWebviewMessage({ ...base, text: "a".repeat(10_001) })
+    ).toBeUndefined();
+    expect(
+      parseWebviewMessage({ type: "sendMessage", text: "hi" })
+    ).toBeUndefined();
   });
 
   it("drops only the key, never passing extra fields such as paths", () => {

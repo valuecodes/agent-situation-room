@@ -13,6 +13,7 @@ Anthropic.
 - **Pick up where you were:** open or resume a chat with one click, and pin,
   snooze, reorder or finish the rest.
 - **Follow background jobs:** attach to them, message them or stop them.
+  Message an idle chat from its row, too: it continues in the background.
 - **Answer from the dashboard (opt-in):** allow or deny permission prompts and
   approve plans.
 - **Local only:** no network connections of its own and no telemetry.
@@ -153,13 +154,25 @@ conversation:
 - **Stop job** stops a background job that is still working or blocked, after
   you confirm, and moves it to Done. Its conversation is kept: attach to
   resume it.
-- **Send message…** on a background job's row asks for a message and sends
-  it as the job's next prompt. The job continues in the background under the
-  same id, with its name and permission mode, and leaves Done if it was there.
-  Claude Code has no command that sends to a running job, so the dashboard
-  stops it first (`claude stop`) and then wakes it with
-  `claude --bg --resume <session id>`. If the job is still working, you
-  confirm first: its current turn ends, and a prompt it waits on is dropped.
+- **Send message** opens a message box in the row: type, then press Enter or
+  **Send** (Shift+Enter adds a line, Escape closes the box and keeps the
+  text). The message becomes the chat's next prompt, run in the background,
+  and the row leaves Done if it was there. It is offered on:
+  - a background job's row. The job continues under the same id, with its
+    name and permission mode. Claude Code has no command that sends to a
+    running job, so the dashboard stops it first (`claude stop`) and then
+    wakes it with `claude --bg --resume <session id>`. If the job is still
+    working, the box says so: sending ends its current turn, and a prompt it
+    waits on is dropped. Nothing asks again. A job that started working
+    after the row last showed it idle gets nothing, and a warning says to
+    send again.
+  - a chat that no process runs. It continues in the background with
+    `claude --bg --resume <session id>` and is a background job from then on:
+    its row attaches, and you can message or stop it.
+
+  A chat that is running (open in the chat panel, a terminal or another
+  window) has no message box: nothing outside it can type into it.
+
 - **Done** moves it to the Done section; **Reopen** brings it back. A done
   conversation reopens by itself when it is running and shows new activity
   after you marked it.

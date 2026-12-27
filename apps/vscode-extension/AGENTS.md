@@ -85,6 +85,10 @@ Debug with the root **Run Agent Situation Room** launch configuration (F5).
    with `get()`: that would honour workspace settings from a cloned repository.
 3. **Webview messages carry keys only.** The host resolves every key against
    its own session list; never accept a path or session ID from the webview.
+   The one exception is the text typed into a row's message box
+   (`sendMessage`): checked by `checkMessage` in `parseWebviewMessage` and
+   again before sending, passed to the CLI as one argument after `--`, and
+   never stored or logged.
 4. **`@types/vscode` must not be newer than `engines.vscode`**, or `vsce
    package` fails. Bump both together.
 5. **No CLI output or transcript content in logs or errors.**

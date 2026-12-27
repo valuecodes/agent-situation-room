@@ -10,6 +10,7 @@ import {
   rowApprovalOf,
 } from "~/view/approval-actions";
 import { renderHtml } from "~/view/dashboard-html";
+import { canMessage } from "~/view/message-rules";
 import { parseWebviewMessage } from "~/view/messages";
 import type {
   DashboardState,
@@ -18,7 +19,7 @@ import type {
   WebviewMessage,
 } from "~/view/messages";
 import { rowContext, statusSinceOf } from "~/view/row-details";
-import { canMessage, sendJobMessage } from "~/view/send-message";
+import { sendRowMessage } from "~/view/send-message";
 import { shipPlan } from "~/view/ship-plan";
 import type { StartingJob } from "~/view/ship-plan";
 import { snoozeOptions } from "~/view/snooze-options";
@@ -46,6 +47,8 @@ type RowMarks = {
   now: number;
   /** The context window assumed for every model. */
   contextWindow: number;
+  /** Rows with a message being sent. */
+  sending: ReadonlySet<string>;
 };
 
 const STOP_CONFIRM = "Stop Job";
@@ -100,6 +103,7 @@ const toRow = (
     canStop: canStop(session, adapter),
     canResumeHere: canResumeHere(session, adapter),
     canMessage: canMessage(session, adapter),
+    sending: marks.sending.has(session.key),
     manuallyCompleted: marks.manual.has(session.key),
     open: check.kind,
     openReason: check.kind === "chat" ? undefined : check.reason,
@@ -129,6 +133,7 @@ const startingRow = (sourceKey: string, job: StartingJob): SessionRow => ({
   canStop: false,
   canResumeHere: false,
   canMessage: false,
+  sending: false,
   manuallyCompleted: false,
   open: "none",
   openReason: STARTING_NOTE,
@@ -144,7 +149,7 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
   const running = new Set<string>();
   /** Jobs with a Stop dialog or `claude stop` in flight. */
   const stopping = new Set<string>();
-  /** Jobs with a message box open or a message being sent. */
+  /** Rows with a message being sent. */
   const sending = new Set<string>();
   /** Source chat key -> its job, until the job's own row is listed. */
   const starting = new Map<string, StartingJob>();
@@ -158,6 +163,7 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
       ...snapshot,
       now: Date.now(),
       contextWindow: options.contextWindow(),
+      sending,
     };
     for (const [key, job] of starting) {
       const listed = snapshot.sessions.some(
@@ -198,7 +204,17 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
   };
 
   const shipDeps = { store, running, starting, refresh: options.refresh };
-  const sendDeps = { store, sending, stopping, refresh: options.refresh };
+  const sendDeps = {
+    store,
+    sending,
+    stopping,
+    show: update,
+    sent: (key: string) => {
+      const message: HostMessage = { type: "messageSent", key };
+      void view?.webview.postMessage(message);
+    },
+    refresh: options.refresh,
+  };
 
   const handle = async (message: WebviewMessage) => {
     if (message.type === "ready") {
@@ -324,7 +340,7 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         return;
       }
       case "sendMessage": {
-        await sendJobMessage(sendDeps, session, adapter);
+        await sendRowMessage(sendDeps, session, adapter, message.text);
         return;
       }
       case "answerPermission": {

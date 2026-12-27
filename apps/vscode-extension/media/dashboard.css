@@ -454,6 +454,56 @@ button.text-button {
   padding: 1px 10px;
 }
 
+/* A row's message box: the text, what sending does, then Send and Cancel.
+   Laid out like the approval box under the same row. */
+.composer {
+  margin-top: 4px;
+  margin-left: 14px;
+  font-size: 0.85em;
+  /* Clicking in it opens nothing, unlike the rest of the row. */
+  cursor: default;
+}
+
+.composer-input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 3em;
+  max-height: 12em;
+  margin: 0 0 2px;
+  padding: 4px 6px;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 2px;
+  font-family: inherit;
+  font-size: inherit;
+  resize: vertical;
+}
+
+.composer-input::placeholder {
+  color: var(--vscode-input-placeholderForeground);
+}
+
+.composer-input:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.composer-input:disabled {
+  opacity: 0.6;
+}
+
+.composer-hint {
+  margin-bottom: 4px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.composer-error {
+  margin-bottom: 4px;
+  color: var(--vscode-errorForeground);
+}
+
 button.answer-deny {
   color: var(--vscode-button-secondaryForeground);
   background: var(--vscode-button-secondaryBackground);

@@ -77,8 +77,14 @@ expect:
 16. Click that row: it attaches in a terminal; click again: the same terminal
     comes to the front.
 17. **Stop job**, then confirm: the job stops and moves to Done. Then
-    **Send message…** on it with a short message: the row leaves Done and runs
-    again under the same id, and attaching shows the message and its reply.
+    **Send message** on it, type a short message and press Enter: the row
+    shows "Sending…", leaves Done and runs again under the same id, and
+    attaching shows the message and its reply. On a working job, the box
+    says it stops the current turn, and Send does so with no dialog.
+    Messaging an idle chat that is not a job (closed in the panel and in
+    every terminal) turns it into a background job under the same id. A
+    running chat has no message button. While you type, a refresh keeps
+    the text and the cursor; Escape closes the box and keeps the text.
 
 **Dashboard approvals** (start the test chat with
 `claude --permission-mode default`: a chat in auto mode gets no prompts)

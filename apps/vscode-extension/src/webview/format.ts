@@ -213,6 +213,18 @@ const mainAction = (row: SessionRow): KeyedAction | undefined => {
   return row.open === "folder" ? "openFolder" : undefined;
 };
 
+/** What sending a message does to the row's chat, in one line (its message
+ * box asks nothing more, so it says when a job's turn is stopped). */
+const composerHint = (row: SessionRow): string => {
+  if (row.canStop) {
+    return "Stops its current turn first, then continues it in the background with this message.";
+  }
+  if (row.background) {
+    return "Continues the job in the background with this message.";
+  }
+  return "Continues this chat in the background with this message: it becomes a background job.";
+};
+
 /** Distinct projects as `[value, label]`, sorted by label. */
 const projectOptions = (rows: SessionRow[]): [string, string][] => {
   const byValue = new Map<string, string>();
@@ -298,6 +310,7 @@ const isLongDetail = (detail: string) =>
 
 export type { Filters };
 export {
+  composerHint,
   ALL,
   contextTooltip,
   contextUse,

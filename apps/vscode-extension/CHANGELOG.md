@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Send message opens a message box in the row instead of an input box at the
+  top of VS Code, and sends with no confirmation dialog. The box says when
+  sending stops a job's current turn.
+- An idle chat can be messaged too: it continues in the background as a job.
+
 ## 0.1.0
 
 First public preview.
