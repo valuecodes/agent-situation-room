@@ -87,9 +87,19 @@ The **+** button in the view title starts a new Claude Code chat in this
 window's folder. It is listed once you send its first message.
 
 Click a conversation to open it: **Open Chat**, or **Open Project** for a
-session from another folder. The other actions are icons that appear when you
-hover over or focus a conversation:
+session from another folder. A background job's row (`claude --bg`) attaches
+to the job in a terminal instead, reusing that terminal while it is open. The
+other actions are icons that appear when you hover over or focus a
+conversation:
 
+- **▶ Run in background** ships the chat's plan with `/ship-feature`: after
+  you confirm, it starts a background session named `Ship: <title>` in its
+  own worktree and branch, and that job's row takes the chat's place. Shown
+  for chats that are not background sessions themselves, in a known folder,
+  with `history.enabled` on (it finds the plan file there).
+- **Stop job** stops a background job that is still working or blocked, after
+  you confirm, and moves it to Done. Its conversation is kept: attach to
+  resume it.
 - **Done** moves it to the Done section; **Reopen** brings it back. A done
   conversation reopens by itself when it is running and shows new activity
   after you marked it.
@@ -134,9 +144,8 @@ first few lines, with:
   implementing. It then closes the plan's tabs (Claude Code's own plan tab and
   any preview Open Plan opened) and opens the chat.
 - **Ship in Background** carries the plan out with `/ship-feature` instead,
-  like the row's ▶ (Run in background): after you confirm, it starts a new
-  background session that runs `/ship-feature <plan file>` in auto mode, in
-  its own worktree and branch. Once that job has started, it answers the
+  like the row's [▶ Run in background](#what-it-shows), running
+  `/ship-feature <plan file>` in auto mode. Once that job has started, it answers the
   chat's plan prompt so the chat does not implement the plan too: Claude is
   told the plan went to a background job and stops ("Rejected Claude's plan"
   in the chat). The plan's tabs close and the chat moves to Done, with the
@@ -326,18 +335,69 @@ pnpm --filter agent-situation-room typecheck
 ```
 
 Press **F5** with the **Run Agent Situation Room** launch configuration to open
-an Extension Development Host. Manual checks:
+an Extension Development Host. Manual checks, each an action and what to
+expect:
+
+**Rows and status**
 
 1. Open a new Claude Code chat: no row appears. Send a prompt: within a couple
    of seconds a row titled with the prompt shows **In progress**, then
    **Ready for review**, and the title switches to Claude Code's own.
-2. Ask for a command that needs approval: **Permission required** and a badge.
-3. Have Claude ask you a question: **Question asked**.
-4. Clicking the row (**Open Chat**) focuses an open tab and resumes a closed one.
-5. **Done**, then send a new prompt: the row reopens.
-6. A session from another folder shows **Open Project**.
-7. Set `claudePath` to a bad path in user settings: a warning appears and rows
+2. That row shows a time in status, a preview of Claude's last line and a
+   context gauge.
+3. Ask for a command that needs approval: **Permission required** and a badge.
+4. Have Claude ask you a question: **Question asked**, and the row lists each
+   question with its options as chips. Nothing there answers it.
+5. Set `claudePath` to a bad path in user settings: a warning appears and rows
    show **Unknown**.
+6. Turn `history.enabled` off: rows show default names, with no preview, no
+   gauge and no ▶.
+
+**Opening**
+
+7. Clicking the row (**Open Chat**) focuses an open tab and resumes a closed one.
+8. A session from another folder shows **Open Project**.
+9. The **+** button opens a new chat; it is listed after its first prompt.
+
+**Organising**
+
+10. **Done**, then send a new prompt: the row reopens.
+11. **Snooze…** → 1 hour moves it to Snoozed; **Wake** brings it back.
+12. **Pin** moves it to Pinned; **Unpin** returns it.
+13. Drag a row, and press **Alt+↑** / **Alt+↓** on a focused one: it moves, and
+    the order survives **Developer: Reload Window**.
+14. Click a tile: only its rows show and reordering is off; click it again to
+    show everything. **All projects** in the project filter shows other
+    folders' rows with their project.
+
+**Background jobs**
+
+15. **▶ Run in background** on a chat whose plan is written, then confirm: a
+    `Ship: <title>` row takes its place.
+16. Click that row: it attaches in a terminal; click again: the same terminal
+    comes to the front.
+17. **Stop job**, then confirm: the job stops and moves to Done.
+
+**Dashboard approvals** (start the test chat with
+`claude --permission-mode default`: a chat in auto mode gets no prompts)
+
+18. **Agent Situation Room: Turn On Dashboard Approvals** shows the settings
+    entry before adding it.
+19. A Bash prompt shows the call with **Allow** and **Deny**, and each answers
+    it. A call longer than about eight lines is folded, and **Allow** works
+    only after **Show all**.
+20. A subagent's prompt shows on its chat's row, labelled with the agent.
+21. Answer a prompt in the chat instead: the row's buttons go within about a
+    second.
+22. Have Claude finish a plan in plan mode: the row reads **Plan approval**.
+    **Open Plan** brings Claude Code's plan tab to the front (for a chat in
+    the terminal, the Markdown preview).
+23. **Approve**: the chat switches to accept edits and starts implementing,
+    the plan tabs close and the chat opens.
+24. With a new plan, **Ship in Background**, then confirm: the chat says
+    "Rejected Claude's plan" and moves to Done, and the job's row appears.
+25. **Turn Off Dashboard Approvals** removes the entry from
+    `~/.claude/settings.json`.
 
 ## Limitations
 
