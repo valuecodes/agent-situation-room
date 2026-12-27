@@ -31,6 +31,10 @@ const checkMessage = (text: string): string | undefined => {
   if (text.length > MAX_MESSAGE_LENGTH) {
     return `At most ${MAX_MESSAGE_LENGTH.toLocaleString("en-US")} characters.`;
   }
+  // A process argument cannot hold one: the send would fail.
+  if (text.includes("\0")) {
+    return "Remove the NUL character.";
+  }
   return undefined;
 };
 
@@ -71,7 +75,6 @@ const sendJobMessage = async (
     return;
   }
   deps.sending.add(session.key);
-  let sent = false;
   try {
     const text = await vscode.window.showInputBox({
       title: `Message "${session.title}"`,
@@ -92,17 +95,16 @@ const sendJobMessage = async (
     ) {
       return;
     }
-    sent = await background.sendMessage(current, text);
-    if (sent) {
+    if (await background.sendMessage(current, text)) {
       // It runs again: out of Done if it was settled there.
       await deps.store.reopen(current.key);
     }
   } finally {
     deps.sending.delete(session.key);
   }
-  if (sent) {
-    deps.refresh();
-  }
+  // Reached only after a send was tried: a refused one (the job started
+  // working) needs a fresh row too.
+  deps.refresh();
 };
 
 export { canMessage, sendJobMessage };

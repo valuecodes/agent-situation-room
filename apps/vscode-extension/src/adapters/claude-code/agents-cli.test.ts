@@ -201,13 +201,34 @@ describe("messages to a background session", () => {
     ).toStrictEqual({ kind: "copy", id: "8028157e" });
   });
 
-  it("does not take another session's id for this one", () => {
+  it("takes another session's id as a copy, never as this one", () => {
     expect(
       parseMessageOutcome("backgrounded · 09d02051", "d048917d")
+    ).toStrictEqual({ kind: "copy", id: "09d02051" });
+    expect(
+      parseMessageOutcome(
+        "note: woke session 09d02051 with its saved options (--name).",
+        "d048917d"
+      )
     ).toStrictEqual({ kind: "unknown" });
     expect(parseMessageOutcome("", "d048917d")).toStrictEqual({
       kind: "unknown",
     });
+  });
+
+  it("reads a copy without an id", () => {
+    expect(
+      parseMessageOutcome("note: started a copy.", "d048917d")
+    ).toStrictEqual({ kind: "copy" });
+  });
+
+  it("trusts the woke note over a job name that mentions a copy", () => {
+    expect(
+      parseMessageOutcome(
+        "note: woke session d048917d with its saved options (--name).\nbackgrounded · d048917d · started a copy as 12345678\n",
+        "d048917d"
+      )
+    ).toStrictEqual({ kind: "woke" });
   });
 
   it("reports a missing CLI with a settings hint", async () => {

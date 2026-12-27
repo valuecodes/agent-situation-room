@@ -3,10 +3,8 @@ import * as vscode from "vscode";
 
 import {
   attachArgs,
-  messageArgs,
   planRunArgs,
   runAgentsCli,
-  runMessage,
   runPlanInBackground,
   runStop,
   stopArgs,
@@ -16,6 +14,7 @@ import {
   collectClaudeSessions,
   PROVIDER_ID,
 } from "~/adapters/claude-code/claude-code-sessions";
+import { sendJobMessage } from "~/adapters/claude-code/job-message";
 import {
   checkPlanFile,
   hasShipFeature,
@@ -286,64 +285,12 @@ const stop = async (session: AgentSession): Promise<boolean> => {
   return false;
 };
 
-/**
- * Stops the session if it still runs (else `--resume` would start a copy),
- * then wakes it in the background with `text` as its next prompt. Liveness
- * is read fresh, not from the row, which can be a poll old.
- */
-const sendMessage = async (
-  session: AgentSession,
-  text: string
-): Promise<boolean> => {
-  const claudePath = readClaudePath();
-  const cli = await runAgentsCli(claudePath);
-  const entry = cli.ok
-    ? cli.entries.find((item) => item.sessionId === session.sessionId)
-    : undefined;
-  if (!cli.ok || (entry !== undefined && isLiveEntry(entry))) {
-    const stopped = await runStop(claudePath, stopArgs(session.sessionId));
-    // Unread list: it may have been stopped already, so go on regardless.
-    if (cli.ok && !stopped.ok) {
-      void vscode.window.showErrorMessage(stopped.error);
-      return false;
-    }
-  }
-  const result = await runMessage(
-    claudePath,
-    session.projectPath,
-    session.sessionId,
-    messageArgs(session.sessionId, text)
-  );
-  if (!result.ok) {
-    void vscode.window.showErrorMessage(result.error);
-    return false;
-  }
-  const { outcome } = result;
-  if (outcome.kind === "copy") {
-    const id = outcome.id === undefined ? "" : ` (${outcome.id})`;
-    void vscode.window.showErrorMessage(
-      `Claude Code started a copy${id} instead of continuing this job. Stop the copy from its row if you don't want it.`
-    );
-    return false;
-  }
-  if (outcome.kind === "unknown") {
-    void vscode.window.showWarningMessage(
-      `Sent, but Claude Code did not confirm that "${session.title}" woke. Check its row.`
-    );
-    return true;
-  }
-  void vscode.window.showInformationMessage(
-    `Message sent. "${session.title}" continues in the background.`
-  );
-  return true;
-};
-
 const createBackgroundActions = (deps: BackgroundDeps) => ({
   attach,
   canRunPlan: (session: AgentSession) => canRunPlan(session, deps),
   runPlan: (session: AgentSession) => runPlan(session, deps),
   stop,
-  sendMessage,
+  sendMessage: sendJobMessage,
   jobTitle: jobName,
 });
 

@@ -273,6 +273,11 @@ const parseMessageOutcome = (
   output: string,
   shortId: string
 ): MessageOutcome => {
+  // The note line first: a job name in the `backgrounded` line could
+  // contain any text.
+  if (WOKE_PATTERN.exec(output)?.[1] === shortId) {
+    return { kind: "woke" };
+  }
   const copy = COPY_PATTERN.exec(output);
   if (copy !== null) {
     return { kind: "copy", id: copy[1] };
@@ -280,13 +285,12 @@ const parseMessageOutcome = (
   if (/started a copy\b/.test(output)) {
     return { kind: "copy" };
   }
-  if (
-    WOKE_PATTERN.exec(output)?.[1] === shortId ||
-    parseBackgrounded(output) === shortId
-  ) {
-    return { kind: "woke" };
+  const started = parseBackgrounded(output);
+  if (started === undefined) {
+    return { kind: "unknown" };
   }
-  return { kind: "unknown" };
+  // Another id started means a copy, whatever the note said.
+  return started === shortId ? { kind: "woke" } : { kind: "copy", id: started };
 };
 
 type MessageResult =
