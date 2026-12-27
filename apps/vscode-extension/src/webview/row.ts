@@ -35,6 +35,7 @@ const ICONS = {
   play: ["M5 3.5v9l7-4.5z"],
   stop: ["M4.5 4.5h7v7h-7z"],
   window: ["M2.5 3.5h11v9h-11z", "M2.5 6h11"],
+  message: ["M2.5 3.5h11v7.5h-6.5l-3 2.5v-2.5h-1.5z"],
 } satisfies Record<string, string[]>;
 
 const icon = (name: keyof typeof ICONS, filled = false) => {
@@ -71,8 +72,8 @@ const iconButton = (
   return node;
 };
 
-/** Open project, Stop job, Run in background, Done, Snooze and Pin, shown on
- * hover or keyboard focus. */
+/** Open project, Send message, Stop job, Run in background, Done, Snooze
+ * and Pin, shown on hover or keyboard focus. */
 const renderActions = (row: SessionRow) => {
   const actions = el("div", "row-actions");
   // Clicking resumes it in a terminal here; its own window stays one click
@@ -85,6 +86,16 @@ const renderActions = (row: SessionRow) => {
         "openFolder",
         row,
         icon("window")
+      )
+    );
+  }
+  if (row.canMessage) {
+    actions.append(
+      iconButton(
+        "Send message…: its next prompt, in the background",
+        "sendMessage",
+        row,
+        icon("message")
       )
     );
   }

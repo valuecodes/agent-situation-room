@@ -3,11 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   attachArgs,
   isSessionId,
+  messageArgs,
   parseAgentsJson,
   parseBackgrounded,
+  parseMessageOutcome,
   planRunArgs,
   resumeArgs,
   runAgentsCli,
+  runMessage,
   runPlanInBackground,
   runStop,
   stopArgs,
@@ -154,6 +157,70 @@ describe("isSessionId", () => {
     ["an empty string", ""],
   ])("rejects %s", (_name, value) => {
     expect(isSessionId(value)).toBe(false);
+  });
+});
+
+describe("messages to a background session", () => {
+  it("resumes by the full session ID, the message last after --", () => {
+    expect(messageArgs(ID, "-x hi")).toStrictEqual([
+      "--bg",
+      "--resume",
+      ID,
+      "--",
+      "-x hi",
+    ]);
+  });
+
+  it("reads a woken session", () => {
+    expect(
+      parseMessageOutcome(
+        "note: woke session d048917d with its saved options (--name, --permission-mode, --model).\nbackgrounded · d048917d · asr-mode-test\n",
+        "d048917d"
+      )
+    ).toStrictEqual({ kind: "woke" });
+    expect(
+      parseMessageOutcome("backgrounded · d048917d · x", "d048917d")
+    ).toStrictEqual({ kind: "woke" });
+  });
+
+  it("reads a copy started because the session still ran", () => {
+    expect(
+      parseMessageOutcome(
+        "note: session d048917d is already running in the background, so this started a copy as 09d02051. `claude attach d048917d` opens the original.\nbackgrounded · 09d02051\n",
+        "d048917d"
+      )
+    ).toStrictEqual({ kind: "copy", id: "09d02051" });
+  });
+
+  it("reads a copy started from a short id", () => {
+    expect(
+      parseMessageOutcome(
+        "note: started a copy of that conversation as 8028157e. To continue a session under its own id, pass its full session id.\nbackgrounded · 8028157e\n",
+        "d048917d"
+      )
+    ).toStrictEqual({ kind: "copy", id: "8028157e" });
+  });
+
+  it("does not take another session's id for this one", () => {
+    expect(
+      parseMessageOutcome("backgrounded · 09d02051", "d048917d")
+    ).toStrictEqual({ kind: "unknown" });
+    expect(parseMessageOutcome("", "d048917d")).toStrictEqual({
+      kind: "unknown",
+    });
+  });
+
+  it("reports a missing CLI with a settings hint", async () => {
+    const result = await runMessage(
+      "/nonexistent/claude-binary",
+      undefined,
+      ID,
+      messageArgs(ID, "hi")
+    );
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.error).toContain(
+      "agentSituationRoom.claudePath"
+    );
   });
 });
 

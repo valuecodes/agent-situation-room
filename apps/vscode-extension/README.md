@@ -121,6 +121,13 @@ conversation:
 - **Stop job** stops a background job that is still working or blocked, after
   you confirm, and moves it to Done. Its conversation is kept: attach to
   resume it.
+- **Send message…** on a background job's row asks for a message and sends
+  it as the job's next prompt. The job continues in the background under the
+  same id, with its name and permission mode, and leaves Done if it was there.
+  Claude Code has no command that sends to a running job, so the dashboard
+  stops it first (`claude stop`) and then wakes it with
+  `claude --bg --resume <session id>`. If the job is still working, you
+  confirm first: its current turn ends, and a prompt it waits on is dropped.
 - **Done** moves it to the Done section; **Reopen** brings it back. A done
   conversation reopens by itself when it is running and shows new activity
   after you marked it.
@@ -397,7 +404,9 @@ expect:
     `Ship: <title>` row takes its place.
 16. Click that row: it attaches in a terminal; click again: the same terminal
     comes to the front.
-17. **Stop job**, then confirm: the job stops and moves to Done.
+17. **Stop job**, then confirm: the job stops and moves to Done. Then
+    **Send message…** on it with a short message: the row leaves Done and runs
+    again under the same id, and attaching shows the message and its reply.
 
 **Dashboard approvals** (start the test chat with
 `claude --permission-mode default`: a chat in auto mode gets no prompts)

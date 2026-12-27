@@ -240,15 +240,108 @@ const runPlanInBackground = (
     );
   });
 
+/**
+ * Continues a stopped background session with `text` as its next prompt,
+ * in the background under the same id. Only the FULL session ID does that:
+ * a short id starts a broken copy. `--` keeps a message that starts with
+ * `-` from being read as a flag; the message is one argv entry.
+ */
+const messageArgs = (sessionId: string, text: string): string[] => [
+  "--bg",
+  "--resume",
+  sessionId,
+  "--",
+  text,
+];
+
+/** How `--bg --resume` went: it `woke` the session itself, or it started
+ * a `copy` (the session was still running), or the output is unknown. */
+type MessageOutcome =
+  | { kind: "woke" }
+  | { kind: "copy"; id?: string }
+  | { kind: "unknown" };
+
+// `note: woke session <id> with its saved options (…)`, then
+// `backgrounded · <id> · <name>`.
+const WOKE_PATTERN = /woke session ([0-9a-f]{8})\b/;
+// `… so this started a copy as <id>.` or `started a copy of that
+// conversation as <id>.`
+const COPY_PATTERN = /started a copy\b[^\n]*?\bas ([0-9a-f]{8})\b/;
+
+/** Reads the CLI's output for session `shortId` (its first 8 characters). */
+const parseMessageOutcome = (
+  output: string,
+  shortId: string
+): MessageOutcome => {
+  const copy = COPY_PATTERN.exec(output);
+  if (copy !== null) {
+    return { kind: "copy", id: copy[1] };
+  }
+  if (/started a copy\b/.test(output)) {
+    return { kind: "copy" };
+  }
+  if (
+    WOKE_PATTERN.exec(output)?.[1] === shortId ||
+    parseBackgrounded(output) === shortId
+  ) {
+    return { kind: "woke" };
+  }
+  return { kind: "unknown" };
+};
+
+type MessageResult =
+  | { ok: true; outcome: MessageOutcome }
+  | { ok: false; error: string };
+
+const MESSAGE_COMMAND = "`claude --bg --resume`";
+
+/** Sends the message, without a shell. Output that shows the session woke
+ * counts even when the CLI exits with an error or times out. */
+const runMessage = (
+  claudePath: string,
+  cwd: string | undefined,
+  sessionId: string,
+  args: string[]
+): Promise<MessageResult> =>
+  new Promise((resolve) => {
+    execFile(
+      claudePath,
+      args,
+      {
+        cwd,
+        timeout: BACKGROUND_TIMEOUT_MS,
+        maxBuffer: MAX_BUFFER_BYTES,
+        windowsHide: true,
+        encoding: "utf8",
+      },
+      (error, stdout, stderr) => {
+        const output = `${stdout}\n${stderr}`;
+        if (UNTRUSTED_PATTERN.test(output)) {
+          resolve({ ok: false, error: UNTRUSTED_ERROR });
+          return;
+        }
+        const outcome = parseMessageOutcome(output, sessionId.slice(0, 8));
+        if (error === null || outcome.kind !== "unknown") {
+          resolve({ ok: true, outcome });
+        } else {
+          resolve({ ok: false, error: describeError(error, MESSAGE_COMMAND) });
+        }
+      }
+    );
+  });
+
 export type { AgentsEntry, CliResult };
 export {
   attachArgs,
   isSessionId,
+  messageArgs,
   parseAgentsJson,
   parseBackgrounded,
+  parseMessageOutcome,
   planRunArgs,
   resumeArgs,
   runAgentsCli,
+  runMessage,
   runPlanInBackground,
   runStop,
   stopArgs,
