@@ -10,20 +10,20 @@ packages:
 # double-quoted.
 catalog:
   # Held on the Node 26 line to match `.nvmrc` (see `updateConfig` below).
-  "@types/node": 26.6.5
+  "@types/node": 26.6.12
   # Held to the VS Code API version the extension targets (its
   # `engines.vscode`). vsce refuses to package when this is newer than that.
-  "@types/vscode": 1.100.0
+  "@types/vscode": 1.150.0
   "@vscode/vsce": 4.1.1
   esbuild: 0.28.2
-  knip: 6.41.0
-  oxfmt: 0.73.0
-  oxlint: 1.88.0
-  oxlint-tsgolint: 7.0.2004
-  turbo: 2.11.8
+  knip: 6.56.0
+  oxfmt: 0.82.0
+  oxlint: 1.97.0
+  oxlint-tsgolint: 7.0.2009
+  turbo: 2.11.14
   # `typescript` is the native (Go) compiler; its binary is still `tsc`.
   typescript: 7.0.2
-  vitest: 5.0.5
+  vitest: 5.1.2
 
 # Skipped by `pnpm up --latest`. `@types/node` must track the Node major in
 # `.nvmrc`, and `@types/vscode` the extension's `engines.vscode`, so bump them
