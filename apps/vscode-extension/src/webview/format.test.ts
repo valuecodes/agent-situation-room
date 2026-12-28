@@ -72,7 +72,12 @@ describe("modeText and modeTooltip", () => {
     );
     expect(
       modeTooltip(row({ live: false, canResumeInMode: true }), "plan")
-    ).toContain("Resume in a mode");
+    ).toBe(
+      "Permission mode: Plan, as of its last prompt. Pick a mode to resume it in a terminal tab here in that mode."
+    );
+    expect(
+      modeTooltip(row({ live: false, canResumeInMode: true }), undefined)
+    ).toMatch(/^Permission mode: not recorded\. Pick a mode/);
     expect(modeTooltip(row({ live: true, background: true }), "auto")).toBe(
       "Permission mode: Auto, as of its last prompt."
     );

@@ -1,7 +1,8 @@
+import { PICKABLE_MODES } from "~/core/permission-modes";
 import type { KeyedAction, SessionRow } from "~/view/messages";
 import { renderApproval } from "~/webview/approval";
 import { renderComposer } from "~/webview/composer";
-import { el } from "~/webview/dom";
+import { el, option } from "~/webview/dom";
 import {
   contextTooltip,
   contextUse,
@@ -45,7 +46,6 @@ const ICONS = {
   stop: ["M4.5 4.5h7v7h-7z"],
   window: ["M2.5 3.5h11v9h-11z", "M2.5 6h11"],
   message: ["M2.5 3.5h11v7.5h-6.5l-3 2.5v-2.5h-1.5z"],
-  mode: ["M2.5 5h11", "M2.5 11h11", "M6 3v4", "M10 9v4"],
 } satisfies Record<string, string[]>;
 
 const icon = (name: keyof typeof ICONS, filled = false) => {
@@ -95,7 +95,7 @@ const composeButton = (row: SessionRow) => {
   return node;
 };
 
-/** Open project, Resume in a mode, Send message, Stop job, Run in
+/** Open project, Send message, Stop job, Run in
  * background, Done, Snooze and Pin, shown on hover or keyboard focus. */
 const renderActions = (row: SessionRow) => {
   const actions = el("div", "row-actions");
@@ -109,16 +109,6 @@ const renderActions = (row: SessionRow) => {
         "openFolder",
         row,
         icon("window")
-      )
-    );
-  }
-  if (row.canResumeInMode) {
-    actions.append(
-      iconButton(
-        "Resume in a mode…: in a terminal tab here, in the permission mode you pick",
-        "resumeInMode",
-        row,
-        icon("mode")
       )
     );
   }
@@ -185,6 +175,46 @@ const renderContext = (context: NonNullable<SessionRow["context"]>) => {
     bar("gauge-fill", Math.max(1, share * GAUGE_WIDTH))
   );
   part.append(svg, formatTokens(context.tokens));
+  return part;
+};
+
+/**
+ * The permission mode on the meta line. A chat that is not running gets a
+ * dropdown: picking a mode resumes it in a terminal tab here in that mode
+ * at once (main.ts), with no confirm, bypass included: it is marked with a
+ * warning sign and tinted red. Otherwise the mode is plain text: a running
+ * chat changes mode only in the chat itself.
+ */
+const renderMode = (row: SessionRow) => {
+  const mode = row.permissionMode;
+  if (!row.canResumeInMode) {
+    if (mode === undefined) {
+      return undefined;
+    }
+    const part = el("span", `mode mode-${mode}`, modeText(mode));
+    part.title = modeTooltip(row, mode);
+    return part;
+  }
+  const part = el("span", `mode mode-${mode ?? "unknown"}`);
+  const select = el("select", "mode-select");
+  select.dataset.modeKey = row.key;
+  select.title = modeTooltip(row, mode);
+  select.setAttribute("aria-label", `Permission mode: ${row.title}`);
+  if (mode === undefined) {
+    const placeholder = option("", "Mode…");
+    placeholder.disabled = true;
+    select.append(placeholder);
+  }
+  select.append(
+    ...PICKABLE_MODES.map((value) =>
+      option(
+        value,
+        value === "bypassPermissions" ? `⚠ ${modeText(value)}` : modeText(value)
+      )
+    )
+  );
+  select.value = mode ?? "";
+  part.append(select);
   return part;
 };
 
@@ -264,13 +294,8 @@ const renderRow = (row: SessionRow, now: number, options: RowOptions) => {
     timePart,
     ...rest.map((part) => el("span", undefined, part))
   );
-  if (row.permissionMode !== undefined) {
-    const mode = el(
-      "span",
-      `mode mode-${row.permissionMode}`,
-      modeText(row.permissionMode)
-    );
-    mode.title = modeTooltip(row, row.permissionMode);
+  const mode = renderMode(row);
+  if (mode !== undefined) {
     meta.append(mode);
   }
   if (row.context !== undefined) {

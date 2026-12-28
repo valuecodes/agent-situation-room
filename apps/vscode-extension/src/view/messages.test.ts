@@ -121,14 +121,22 @@ describe("parseWebviewMessage", () => {
     expect(parseWebviewMessage({ type: "resumeTerminal" })).toBeUndefined();
   });
 
-  it("accepts resuming in a mode by row key only: the mode is asked in the host", () => {
+  it("takes a mode picked on a row, only a known one", () => {
     expect(
       parseWebviewMessage({
-        type: "resumeInMode",
+        type: "setMode",
         key: "k",
         mode: "bypassPermissions",
+        cwd: "/etc",
       })
-    ).toStrictEqual({ type: "resumeInMode", key: "k" });
+    ).toStrictEqual({ type: "setMode", key: "k", mode: "bypassPermissions" });
+    expect(
+      parseWebviewMessage({ type: "setMode", key: "k", mode: "yolo" })
+    ).toBeUndefined();
+    expect(parseWebviewMessage({ type: "setMode", key: "k" })).toBeUndefined();
+    expect(
+      parseWebviewMessage({ type: "resumeInMode", key: "k" })
+    ).toBeUndefined();
   });
 
   it("takes a typed message with its row key, and nothing else", () => {

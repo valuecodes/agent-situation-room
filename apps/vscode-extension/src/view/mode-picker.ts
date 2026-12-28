@@ -42,8 +42,6 @@ const pickMode = async (options: {
   /** The first item: e.g. "Your default", "Keep its mode". */
   keepLabel: string;
   keepDetail: string;
-  /** Marked as the current mode. */
-  current?: PermissionMode;
 }): Promise<ModeChoice | undefined> => {
   const items: Item[] = [
     {
@@ -56,7 +54,6 @@ const pickMode = async (options: {
         mode === "bypassPermissions"
           ? `$(warning) ${MODE_LABELS[mode]}`
           : MODE_LABELS[mode],
-      description: mode === options.current ? "current" : undefined,
       detail: MODE_DETAILS[mode],
       choice: { mode },
     })),

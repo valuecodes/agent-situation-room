@@ -269,10 +269,6 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         }
         return;
       }
-      case "resumeInMode": {
-        await resumeInMode(store, session, adapter);
-        return;
-      }
       case "markCompleted": {
         await store.markCompleted(session.key);
         return;
@@ -350,6 +346,10 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
           stopping.delete(session.key);
         }
         options.refresh();
+        return;
+      }
+      case "setMode": {
+        resumeInMode(store, session, adapter, message.mode);
         return;
       }
       case "sendMessage": {

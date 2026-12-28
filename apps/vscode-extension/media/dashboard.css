@@ -304,6 +304,30 @@ button.title:hover:not(:disabled) {
   color: var(--vscode-charts-red);
 }
 
+/* A stopped chat's mode is a dropdown, drawn like the plain text until
+   hovered or focused: picking a mode resumes the chat in it. */
+.mode-select {
+  flex: none;
+  max-width: 100%;
+  margin: -1px 0;
+  padding: 0 2px;
+  color: inherit;
+  background: transparent;
+  border-color: transparent;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.mode-select:hover,
+.mode-select:focus-visible {
+  border-color: var(--vscode-dropdown-border, var(--vscode-focusBorder));
+}
+
+.mode-select option {
+  color: var(--vscode-dropdown-foreground);
+  background: var(--vscode-dropdown-background);
+}
+
 /* Context use: a small bar plus the count, tinted as the window fills. */
 .context {
   --gauge-color: var(--vscode-descriptionForeground);
