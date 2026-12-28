@@ -8,8 +8,7 @@ import {
   runStop,
   stopArgs,
 } from "~/adapters/claude-code/agents-cli";
-import type { AgentsEntry } from "~/adapters/claude-code/agents-cli";
-import { isLiveEntry } from "~/adapters/claude-code/status";
+import { isJobRunning, isLiveEntry } from "~/adapters/claude-code/status";
 import type { AgentSession } from "~/core/types";
 // User-level only: a cloned repository cannot choose the executable.
 import { readClaudePath } from "~/settings";
@@ -22,9 +21,6 @@ const entriesOf = async (claudePath: string, session: AgentSession) => {
     ? cli.entries.filter((entry) => entry.sessionId === session.sessionId)
     : undefined;
 };
-
-const isWorking = (entry: AgentsEntry) =>
-  entry.state === "working" || entry.state === "blocked";
 
 /**
  * Stops the session if it still runs (else `--resume` would start a copy),
@@ -61,7 +57,7 @@ const sendJobMessage = async (
   }
   // Its message box says sending stops a turn only when the row showed it
   // working: interrupt only then.
-  if (before.some(isWorking) && session.jobRunning !== true) {
+  if (before.some(isJobRunning) && session.jobRunning !== true) {
     void vscode.window.showWarningMessage(
       `"${session.title}" started working since the dashboard last looked, so nothing was sent. Send again to stop its current turn and send.`
     );

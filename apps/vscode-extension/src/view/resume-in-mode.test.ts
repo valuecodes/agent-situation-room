@@ -26,7 +26,7 @@ const adapter = (canResume: boolean): AgentAdapter => ({
     resume: () => "started",
     newChat: () => undefined,
     canClose: () => false,
-    close: () => false,
+    close: () => Promise.resolve(false),
   },
 });
 

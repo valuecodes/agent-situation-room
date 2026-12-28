@@ -72,7 +72,7 @@ const markDone = async (
         return;
       }
     } else if (now === "terminal") {
-      adapter.terminal?.close(current);
+      await adapter.terminal?.close(current);
     }
     await store.markCompleted(current.key);
   } finally {
