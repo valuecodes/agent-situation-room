@@ -138,14 +138,18 @@ const contextTooltip = (context: NonNullable<SessionRow["context"]>) => {
 /** "Plan mode", for the meta line. */
 const modeText = (mode: PermissionMode) => `${MODE_LABELS[mode]} mode`;
 
-/** Says the mode is as of the last prompt, and how to change it. */
-const modeTooltip = (row: SessionRow, mode: PermissionMode) => {
-  const base = `Permission mode: ${MODE_LABELS[mode]}, as of its last prompt.`;
+/** Says the mode is as of the last prompt (when one was recorded), and
+ * how to change it. */
+const modeTooltip = (row: SessionRow, mode: PermissionMode | undefined) => {
+  const base =
+    mode === undefined
+      ? "Permission mode: not recorded."
+      : `Permission mode: ${MODE_LABELS[mode]}, as of its last prompt.`;
   if (row.live && !row.background) {
     return `${base} Change it in the chat with Shift+Tab.`;
   }
   if (row.canResumeInMode) {
-    return `${base} A resume keeps it; "Resume in a mode…" picks another.`;
+    return `${base} Pick a mode to resume it in a terminal tab here in that mode.`;
   }
   return base;
 };

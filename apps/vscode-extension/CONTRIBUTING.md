@@ -63,11 +63,14 @@ expect:
    mode.
 10. After a prompt, the row reads **Plan mode** (blue). Press Shift+Tab in
     the chat and send another prompt: the row follows.
-11. Exit that terminal chat, then **Resume in a mode…** → **Accept edits** on
-    its row: it resumes in a terminal tab in accept-edits mode. A running
-    chat or a background job has no **Resume in a mode…**.
-12. **Resume in a mode…** → **Bypass permissions**: a warning asks to
-    confirm; **Cancel** resumes nothing, confirming resumes it in bypass mode.
+11. Exit that terminal chat, then pick **Accept edits mode** in its row's
+    mode dropdown: it resumes in a terminal tab in accept-edits mode at once,
+    with no dialog. A running chat or a background job shows its mode as
+    plain text, with no dropdown. Clicking the dropdown does not open the
+    chat, and the rows do not redraw while it is open.
+12. Pick **⚠ Bypass permissions mode** in a stopped chat's dropdown (red): it
+    resumes in bypass mode with no confirmation. Picking **Bypass
+    permissions** from **+** still asks to confirm.
 
 **Organising**
 

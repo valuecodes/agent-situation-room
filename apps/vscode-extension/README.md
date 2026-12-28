@@ -109,6 +109,23 @@ chat ran in as of its last prompt: Claude Code records it with each prompt,
 so a Shift+Tab change shows once you send the next one. Plan mode is tinted
 blue.
 
+On a chat that is not running and not a background job, the mode is a
+dropdown (hidden while live status is unavailable, since a chat may be
+running then). Picking a mode resumes the chat in a terminal tab here right
+away, with no confirmation, using
+`claude --resume <session id> --permission-mode <mode>`, from any folder.
+Clicking the row instead resumes it in the mode it last ran in. A running
+chat shows its mode as plain text: it changes mode only in the chat
+(Shift+Tab), because Claude Code has no command that changes it from outside.
+A background job keeps the options it was started with: a mode passed when
+waking it would start a copy instead.
+
+The dropdown also offers **Bypass permissions**, last, marked ⚠ and tinted
+red. It is not confirmed either: Claude then runs every command and edit
+without asking and with no classifier review, and only your deny rules and a
+few built-in checks still apply. Claude Code's docs advise it only in an
+isolated container or VM without internet access, and refuse it as root.
+
 The preview line shows the pending question or tool call (e.g.
 `Bash: pnpm test`) while Claude waits on you. Otherwise it shows the last line
 Claude wrote. While Claude waits for an answer to a question, the row lists
@@ -128,8 +145,8 @@ The **+** button in the view title asks where to start a new Claude Code chat.
 This window's folder opens it in the Claude Code chat panel. Any other folder
 that has chats, or one you pick with **Browse…**, starts `claude` in a
 terminal tab in that folder, in the permission mode you pick next (**Your
-default** passes none). The chat panel keeps the mode its own settings give:
-its link takes none. A new chat is listed once you send its first message.
+default** passes none; **Bypass permissions** there asks you to confirm).
+The chat panel keeps the mode its own settings give: its link takes none. A new chat is listed once you send its first message.
 
 Click a conversation to open it:
 
@@ -155,21 +172,6 @@ conversation:
 - **Open project in a new window**, for a chat that resumes in a terminal
   here and is not running: the previous behavior, a window of its own with
   the chat panel.
-- **Resume in a mode…**, for a chat that is not running and not a background
-  job (hidden while live status is unavailable, since a chat may be running
-  then): pick a permission mode, and the chat resumes in a terminal tab here
-  with `claude --resume <session id> --permission-mode <mode>`, from any
-  folder. **Keep its mode** passes none, and Claude Code resumes it in the
-  mode it last ran in. A running chat changes mode only in the chat
-  (Shift+Tab): Claude Code has no command that changes it from outside. A
-  background job keeps the options it was started with: a mode passed when
-  waking it would start a copy instead.
-- Both mode pickers (this one and **+**) also offer **Bypass permissions**,
-  last and marked with a warning. Picking it asks you to confirm every time:
-  Claude then runs every command and edit without asking and with no
-  classifier review, and only your deny rules and a few built-in checks still
-  apply. Claude Code's docs advise it only in an isolated container or VM
-  without internet access, and refuse it as root.
 - **▶ Run in background** ships the chat's plan with `/ship-feature`: after
   you confirm, it starts a background session named `Ship: <title>` in its
   own worktree and branch, and that job's row takes the chat's place. Shown

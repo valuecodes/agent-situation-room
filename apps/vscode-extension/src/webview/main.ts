@@ -21,6 +21,7 @@ import {
   readViewState,
 } from "~/webview/format";
 import type { Filters } from "~/webview/format";
+import { modeSelectsBusy, watchModeSelects } from "~/webview/mode-select";
 import {
   dropOldPicks,
   focusOption,
@@ -189,7 +190,8 @@ let dragging: { key: string; item: HTMLElement } | undefined;
 let drop: { target: string; place: Place } | undefined;
 let pending = false;
 
-const isBusy = () => pointerDown || dragging !== undefined || composer.busy();
+const isBusy = () =>
+  pointerDown || dragging !== undefined || composer.busy() || modeSelectsBusy();
 
 const requestRender = () => {
   if (isBusy()) {
@@ -294,6 +296,8 @@ sections.addEventListener("click", (event) => {
   }
   api.postMessage({ type: action, key });
 });
+
+watchModeSelects(sections, api, release);
 
 sections.addEventListener("pointerdown", () => {
   pointerDown = true;

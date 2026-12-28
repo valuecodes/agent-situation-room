@@ -1,5 +1,6 @@
 import { checkMessage } from "~/core/message-text";
 import type { Place } from "~/core/order";
+import { isPermissionMode } from "~/core/permission-modes";
 import type { PermissionMode } from "~/core/permission-modes";
 import { parseChoices } from "~/core/prompts";
 import type { Bucket, Recap, Section } from "~/core/sections";
@@ -41,7 +42,8 @@ type SessionRow = {
   canMessage: boolean;
   /** A message to it is being sent now. */
   sending: boolean;
-  /** Not running, and it resumes in a terminal here in a mode you pick. */
+  /** Not running, and it resumes in a terminal here in a mode picked
+   * from its mode dropdown. */
   canResumeInMode: boolean;
   /** A job still starting: shown in its chat's place, with no actions. */
   placeholder?: boolean;
@@ -124,7 +126,6 @@ type KeyedAction =
   | "unsnooze"
   | "attach"
   | "resumeTerminal"
-  | "resumeInMode"
   | "runPlan"
   | "stopJob";
 
@@ -159,12 +160,17 @@ type OpenPlanMessage = { type: "openPlan"; key: string; id: string };
  * background job, and stop that plan prompt. */
 type ShipPlanMessage = { type: "shipPlan"; key: string; id: string };
 
+/** Resume row `key`, which is not running, in a terminal tab here in
+ * `mode`, picked from its mode dropdown. */
+type SetModeMessage = { type: "setMode"; key: string; mode: PermissionMode };
+
 /** Send `text`, typed into row `key`'s message box, as its next prompt. */
 type SendMessage = { type: "sendMessage"; key: string; text: string };
 
 type WebviewMessage =
   | { type: KeyedAction; key: string }
   | SendMessage
+  | SetModeMessage
   | ReorderMessage
   | AnswerMessage
   | AnswerQuestionMessage
@@ -184,7 +190,6 @@ const KEYED_ACTIONS = new Set<string>([
   "unsnooze",
   "attach",
   "resumeTerminal",
-  "resumeInMode",
   "runPlan",
   "stopJob",
 ]);
@@ -212,6 +217,7 @@ const parseWebviewMessage = (value: unknown): WebviewMessage | undefined => {
     decision?: unknown;
     text?: unknown;
     choices?: unknown;
+    mode?: unknown;
   };
   if (type === "refresh" || type === "ready") {
     return { type };
@@ -223,6 +229,9 @@ const parseWebviewMessage = (value: unknown): WebviewMessage | undefined => {
     checkMessage(text) === undefined
   ) {
     return { type, key, text };
+  }
+  if (type === "setMode" && isKey(key) && isPermissionMode(rest.mode)) {
+    return { type, key, mode: rest.mode };
   }
   if (
     type === "answerPermission" &&
