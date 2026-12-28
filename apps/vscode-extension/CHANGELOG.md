@@ -8,6 +8,9 @@
 - An idle chat can be messaged too: it continues in the background as a job.
 - Answer Claude's questions from the dashboard by picking from their options.
   Part of dashboard approvals: if you have them on, this comes with the update.
+- Chats in a terminal and attached background jobs open as tabs in the editor
+  group that already holds a chat (or the active one), instead of a new
+  column each or the bottom terminal panel.
 
 ## 0.1.0
 
