@@ -14,6 +14,8 @@ import type { PromptQuestion } from "~/core/types";
 const QUESTION_TOOL = "AskUserQuestion";
 /** More text than a row can show: answered in the chat. */
 const MAX_TEXT = 4000;
+/** Joins a multi-select question's picked labels into its one answer. */
+const SEPARATOR = ", ";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -46,18 +48,21 @@ const questionOf = (value: unknown): PromptQuestion | undefined => {
   }
   const given = value.options as unknown[];
   const options = given.map(optionOf).filter((option) => option !== undefined);
+  const multiSelect = value.multiSelect === true;
   if (
     options.length !== given.length ||
     options.length < MIN_OPTIONS ||
     options.length > MAX_OPTIONS ||
-    !isDistinct(options.map(({ label }) => label))
+    !isDistinct(options.map(({ label }) => label)) ||
+    // Picked labels are joined with it: one that holds it would read as two.
+    (multiSelect && options.some(({ label }) => label.includes(SEPARATOR)))
   ) {
     return undefined;
   }
   return {
     ...(isText(value.header) ? { header: value.header } : {}),
     question: value.question,
-    multiSelect: value.multiSelect === true,
+    multiSelect,
     options,
   };
 };
@@ -103,7 +108,7 @@ const answeredInput = (toolInput: unknown, choices: number[][]) => {
       options
         .filter((_option, option) => choices[index]?.includes(option) === true)
         .map(({ label }) => label)
-        .join(", "),
+        .join(SEPARATOR),
     ])
   );
   return { ...toolInput, answers };

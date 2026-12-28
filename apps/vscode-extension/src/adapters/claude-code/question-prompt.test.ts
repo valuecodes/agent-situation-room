@@ -63,6 +63,10 @@ describe("question prompts", () => {
     ["a blank label", withOptions([{ label: "A" }, { label: " " }])],
     ["a preview", withOptions([{ label: "A" }, { label: "B", preview: "x" }])],
     [
+      "a multi-select label with the answer separator",
+      [{ ...fruits, options: [{ label: "Apple" }, { label: "Pear, Plum" }] }],
+    ],
+    [
       "too much text",
       withOptions([
         { label: "A" },
