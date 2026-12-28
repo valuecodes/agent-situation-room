@@ -9,10 +9,19 @@ const modeSelectOf = (target: EventTarget | null) =>
     ? target
     : undefined;
 
-/** A row's mode dropdown has focus: its list may be open, and a rebuild
- * would close it, so rows wait (see isBusy in main.ts). */
+/** How long after the last touch a focused dropdown holds rows back. Focus
+ * stays on it after its list closes with no pick (Escape, or the same
+ * mode), and rows must not freeze until something else takes focus. */
+const HOLD_MS = 15_000;
+let touchedAt = 0;
+
+/** A row's mode dropdown was just touched and still has focus in this
+ * view: its list may be open, and a rebuild would close it, so rows wait
+ * (see isBusy in main.ts). */
 const modeSelectsBusy = () =>
-  modeSelectOf(document.activeElement) !== undefined;
+  modeSelectOf(document.activeElement) !== undefined &&
+  document.hasFocus() &&
+  Date.now() - touchedAt < HOLD_MS;
 
 const watchModeSelects = (
   sections: HTMLElement,
@@ -20,14 +29,19 @@ const watchModeSelects = (
   /** Runs the row update held back while a dropdown had focus. */
   release: () => void
 ) => {
-  // A click on the dropdown is not a click on its row (which opens the
-  // chat), and Alt+Up/Down there is the dropdown's, not a row move: stopped
-  // before main.ts's own listeners on `sections` see them.
-  for (const type of ["click", "keydown"] as const) {
+  // Each touch restarts the hold. A click on the dropdown is not a click on
+  // its row (which opens the chat), and Alt+Up/Down there is the
+  // dropdown's, not a row move: both are stopped before main.ts's own
+  // listeners on `sections` see them.
+  for (const type of ["focusin", "pointerdown", "click", "keydown"] as const) {
     sections.addEventListener(
       type,
       (event) => {
-        if (modeSelectOf(event.target) !== undefined) {
+        if (modeSelectOf(event.target) === undefined) {
+          return;
+        }
+        touchedAt = Date.now();
+        if (type === "click" || type === "keydown") {
           event.stopPropagation();
         }
       },
