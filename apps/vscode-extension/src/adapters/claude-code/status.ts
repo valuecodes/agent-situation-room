@@ -47,15 +47,26 @@ const fromState = (entry: AgentsEntry): MappedStatus => {
   }
 };
 
+/** A job `claude agents` calls `done` while a turn runs in it. */
+const isBusyDone = (entry: AgentsEntry): boolean =>
+  entry.state === "done" && entry.status === "busy";
+
+/** Whether a background job is still at work: working, blocked on you, or
+ * running a turn after it was woken again (see `isBusyDone`). */
+const isJobRunning = (entry: AgentsEntry): boolean =>
+  entry.state === "working" || entry.state === "blocked" || isBusyDone(entry);
+
 /** Maps one `claude agents --json` entry to the dashboard status. */
 const mapClaudeStatus = (entry: AgentsEntry): MappedStatus => {
   // A background job's `state` is its lifecycle; `status` only tells whether
   // a turn is running, so it reads idle while the job waits between turns
-  // (e.g. for CI). Only a wait on the user beats the state.
+  // (e.g. for CI). Only a wait on the user beats the state, and a running
+  // turn beats `done`: a job woken again keeps `done` while it works.
   if (
     entry.kind === "background" &&
     entry.state !== undefined &&
-    entry.status !== "waiting"
+    entry.status !== "waiting" &&
+    !isBusyDone(entry)
   ) {
     return fromState(entry);
   }
@@ -86,4 +97,4 @@ const isLiveEntry = (entry: AgentsEntry): boolean =>
   entry.state === "working" ||
   entry.state === "blocked";
 
-export { isLiveEntry, mapClaudeStatus };
+export { isJobRunning, isLiveEntry, mapClaudeStatus };

@@ -170,8 +170,9 @@ type BackgroundDeps = {
 const jobName = (session: AgentSession) =>
   `Ship: ${session.title}`.slice(0, 60);
 
-/** A plan runs from any chat with a known folder, open or not, where the
- * user has a `/ship-feature` command: it does not come with Claude Code. */
+/** A plan runs from any chat with a known folder and a plan of its own,
+ * open or not, where the user has a `/ship-feature` command: it does not
+ * come with Claude Code. */
 const canRunPlan = (
   session: AgentSession,
   deps: BackgroundDeps
@@ -190,6 +191,14 @@ const canRunPlan = (
   }
   if (!deps.hasShipCommand(session.projectPath)) {
     return { ok: false, reason: "No /ship-feature command found." };
+  }
+  // Checked here, not only in `runPlan`: a click on a chat with no plan
+  // would replace its row with a starting one, then put the chat back.
+  if (session.planFile === undefined) {
+    return {
+      ok: false,
+      reason: "No plan in this chat: make one in plan mode first.",
+    };
   }
   return { ok: true };
 };

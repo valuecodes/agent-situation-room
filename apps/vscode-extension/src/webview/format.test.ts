@@ -5,6 +5,7 @@ import {
   composerHint,
   contextTooltip,
   contextUse,
+  doneLabel,
   filterByProject,
   formatDuration,
   formatRelative,
@@ -40,6 +41,16 @@ const row = (fields: Partial<SessionRow>): SessionRow => ({
   bucket: "attention",
   section: "active",
   ...fields,
+});
+
+describe("doneLabel", () => {
+  it("says what Done also ends", () => {
+    expect(doneLabel(row({ doneStops: "job" }))).toBe("Done: stops the job");
+    expect(doneLabel(row({ doneStops: "terminal" }))).toBe(
+      "Done: closes its terminal"
+    );
+    expect(doneLabel(row({}))).toBe("Done");
+  });
 });
 
 describe("composerHint", () => {

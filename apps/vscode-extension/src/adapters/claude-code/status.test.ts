@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { AgentsEntry } from "~/adapters/claude-code/agents-cli";
-import { isLiveEntry, mapClaudeStatus } from "~/adapters/claude-code/status";
+import {
+  isJobRunning,
+  isLiveEntry,
+  mapClaudeStatus,
+} from "~/adapters/claude-code/status";
 
 const entry = (fields: Partial<AgentsEntry>): AgentsEntry => ({
   cwd: "/work/app",
@@ -103,8 +107,30 @@ describe("mapClaudeStatus", () => {
     ).toBe("question");
   });
 
+  it("shows a done job that runs a turn as in progress", () => {
+    // Seen live: a job woken again keeps `state: done` while it works.
+    expect(
+      mapClaudeStatus(
+        entry({ kind: "background", status: "busy", state: "done" })
+      )
+    ).toStrictEqual({ status: "in-progress" });
+  });
+
   it("returns unknown when nothing is reported", () => {
     expect(mapClaudeStatus(entry({}))).toStrictEqual({ status: "unknown" });
+  });
+});
+
+describe("isJobRunning", () => {
+  it("is true while working, blocked or running a turn after done", () => {
+    expect(isJobRunning(entry({ state: "working" }))).toBe(true);
+    expect(isJobRunning(entry({ state: "blocked" }))).toBe(true);
+    expect(isJobRunning(entry({ state: "done", status: "busy" }))).toBe(true);
+  });
+
+  it("is false for a done job between turns", () => {
+    expect(isJobRunning(entry({ state: "done", status: "idle" }))).toBe(false);
+    expect(isJobRunning(entry({ state: "done" }))).toBe(false);
   });
 });
 

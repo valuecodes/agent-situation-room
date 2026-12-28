@@ -150,7 +150,31 @@ const createTerminalActions = (subscriptions: Subscriptions) => {
     return "started";
   };
 
-  return { canResume, resume, newChat };
+  /** The terminal of this window a running chat runs in, if any. A chat in
+   * another terminal, window or the chat panel is not this window's to end. */
+  const ownTerminal = (session: AgentSession) =>
+    session.live && session.background !== true
+      ? terminalFor(session)
+      : undefined;
+
+  /** Closes the terminal it runs in, which ends the chat (its conversation
+   * is kept). False when no terminal of this window runs it. */
+  const close = (session: AgentSession): boolean => {
+    const terminal = ownTerminal(session);
+    if (terminal === undefined) {
+      return false;
+    }
+    terminal.dispose();
+    return true;
+  };
+
+  return {
+    canResume,
+    resume,
+    newChat,
+    canClose: (session: AgentSession) => ownTerminal(session) !== undefined,
+    close,
+  };
 };
 
 export { chatLocation, createTerminalActions, findTerminal };

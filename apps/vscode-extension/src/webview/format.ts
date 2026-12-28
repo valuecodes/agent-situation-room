@@ -246,6 +246,22 @@ const composerHint = (row: SessionRow): string => {
   return "Continues this chat in the background with this message: it becomes a background job.";
 };
 
+/** The Done button's label: it says when Done also ends the chat. */
+const doneLabel = (row: SessionRow): string => {
+  switch (row.doneStops) {
+    case "job": {
+      return "Done: stops the job";
+    }
+    case "terminal": {
+      return "Done: closes its terminal";
+    }
+    case undefined:
+    default: {
+      return "Done";
+    }
+  }
+};
+
 /** Distinct projects as `[value, label]`, sorted by label. */
 const projectOptions = (rows: SessionRow[]): [string, string][] => {
   const byValue = new Map<string, string>();
@@ -336,6 +352,7 @@ export {
   contextTooltip,
   contextUse,
   CURRENT,
+  doneLabel,
   filterByProject,
   formatDuration,
   formatRelative,

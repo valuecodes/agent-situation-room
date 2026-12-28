@@ -39,6 +39,12 @@ describe("transcriptDetails", () => {
     expect(transcriptDetails(asking, "idle").questions).toBeUndefined();
   });
 
+  it("passes the plan file path on", () => {
+    expect(
+      transcriptDetails({ planFile: "/c/plans/a.md" }, "idle").planFile
+    ).toBe("/c/plans/a.md");
+  });
+
   it("adds nothing a transcript does not offer", () => {
     expect(transcriptDetails({}, "permission")).toStrictEqual({});
   });

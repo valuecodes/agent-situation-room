@@ -1,7 +1,11 @@
 import { basename } from "node:path";
 
 import type { CliResult } from "~/adapters/claude-code/agents-cli";
-import { isLiveEntry, mapClaudeStatus } from "~/adapters/claude-code/status";
+import {
+  isJobRunning,
+  isLiveEntry,
+  mapClaudeStatus,
+} from "~/adapters/claude-code/status";
 import type { TranscriptMeta } from "~/adapters/claude-code/transcript-lines";
 import type { TranscriptReader } from "~/adapters/claude-code/transcripts";
 import type {
@@ -75,9 +79,7 @@ const fromCli = (cli: CliResult): AgentSession[] => {
         ...(live && entry.pid !== undefined ? { pid: entry.pid } : {}),
         // `state` is reported for background sessions only.
         background: entry.kind === "background" || entry.state !== undefined,
-        ...(entry.state === "working" || entry.state === "blocked"
-          ? { jobRunning: true as const }
-          : {}),
+        ...(isJobRunning(entry) ? { jobRunning: true as const } : {}),
       },
     ];
   });
@@ -130,15 +132,15 @@ const fromRemembered = (
 const transcriptTitle = (meta: TranscriptMeta) =>
   meta.customTitle ?? meta.generatedTitle;
 
-/** The preview, context size and permission mode a transcript offers: the
- * preview is what a blocked session waits on, else its last reply. Shown
- * only, never stored. */
+/** The preview, context size, permission mode and plan file a transcript
+ * offers: the preview is what a blocked session waits on, else its last
+ * reply. Shown only, never stored. */
 const transcriptDetails = (
   meta: TranscriptMeta,
   status: SessionStatus
 ): Pick<
   AgentSession,
-  "preview" | "questions" | "context" | "permissionMode"
+  "preview" | "questions" | "context" | "permissionMode" | "planFile"
 > => {
   const waiting = status === "permission" || status === "question";
   const preview = (waiting ? meta.pending : undefined) ?? meta.lastText;
@@ -152,6 +154,7 @@ const transcriptDetails = (
     ...(meta.permissionMode === undefined
       ? {}
       : { permissionMode: meta.permissionMode }),
+    ...(meta.planFile === undefined ? {} : { planFile: meta.planFile }),
   };
 };
 

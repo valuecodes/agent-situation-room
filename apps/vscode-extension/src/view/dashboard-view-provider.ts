@@ -11,6 +11,8 @@ import {
   rowApprovalOf,
 } from "~/view/approval-actions";
 import { renderHtml } from "~/view/dashboard-html";
+import { canStop, doneStopOf } from "~/view/done-stop";
+import { markDone } from "~/view/mark-done-action";
 import { canMessage } from "~/view/message-rules";
 import { parseWebviewMessage } from "~/view/messages";
 import type {
@@ -57,11 +59,6 @@ type RowMarks = {
 };
 
 const STOP_CONFIRM = "Stop Job";
-/** Only a background job that is still working or blocked can be stopped. */
-const canStop = (session: AgentSession, adapter: AgentAdapter | undefined) =>
-  adapter?.background !== undefined &&
-  session.background === true &&
-  session.jobRunning === true;
 
 /** A chat this window cannot open in the chat panel (another folder, or no
  * Claude Code extension) resumes in a terminal here instead. */
@@ -111,6 +108,7 @@ const toRow = (
     sending: marks.sending.has(session.key),
     canResumeInMode: canResumeInMode(session, adapter, marks.liveKnown),
     manuallyCompleted: marks.manual.has(session.key),
+    doneStops: doneStopOf(session, adapter),
     open: check.kind,
     openReason: check.kind === "chat" ? undefined : check.reason,
     statusSince: statusSinceOf(session, marks.since),
@@ -213,6 +211,7 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
   };
 
   const shipDeps = { store, running, starting, refresh: options.refresh };
+  const doneDeps = { store, stopping, sending, refresh: options.refresh };
   const sendDeps = {
     store,
     sending,
@@ -270,7 +269,7 @@ const createDashboardViewProvider = (options: ProviderOptions) => {
         return;
       }
       case "markCompleted": {
-        await store.markCompleted(session.key);
+        await markDone(doneDeps, session, adapter);
         return;
       }
       case "reopen": {

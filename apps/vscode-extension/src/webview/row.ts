@@ -6,6 +6,7 @@ import { el, option } from "~/webview/dom";
 import {
   contextTooltip,
   contextUse,
+  doneLabel,
   formatTokens,
   mainAction,
   modeText,
@@ -131,7 +132,9 @@ const renderActions = (row: SessionRow) => {
   if (row.manuallyCompleted) {
     actions.append(iconButton("Reopen", "reopen", row, icon("reopen")));
   } else if (row.status !== "completed") {
-    actions.append(iconButton("Done", "markCompleted", row, icon("check")));
+    actions.append(
+      iconButton(doneLabel(row), "markCompleted", row, icon("check"))
+    );
   }
   if (row.snoozedUntil !== undefined) {
     actions.append(iconButton("Wake", "unsnooze", row, icon("bell")));
