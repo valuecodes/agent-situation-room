@@ -177,7 +177,8 @@ conversation:
   you confirm, it starts a background session named `Ship: <title>` in its
   own worktree and branch, and that job's row takes the chat's place. Shown
   for chats that are not background sessions themselves, in a known folder,
-  with `history.enabled` on (it finds the plan file there), when you have a
+  that made a plan in plan mode, with `history.enabled` on (it finds the plan
+  file there), when you have a
   [`/ship-feature` command](#the-ship-feature-command).
 - **Stop job** stops a background job that is still working or blocked, after
   you confirm, and moves it to Done. Its conversation is kept: attach to
@@ -203,7 +204,14 @@ conversation:
 
 - **Done** moves it to the Done section; **Reopen** brings it back. A done
   conversation reopens by itself when it is running and shows new activity
-  after you marked it.
+  after you marked it. Done also ends what this window can end cleanly: a
+  background job that is still working or blocked is stopped (`claude stop`),
+  and a chat running in a terminal tab of this window has its terminal
+  closed. Their conversations are kept: attach or resume to continue. A chat
+  running anywhere else (another terminal or window, or the chat panel) is
+  only marked. Done asks first only while a turn is running (working, or
+  waiting on a permission prompt or question); the button's tooltip says
+  what it will stop.
 - **Snooze** hides it until a time you pick (1 hour, 4 hours, tomorrow or next
   week at 09:00); **Wake** ends the snooze early.
 - **Pin** keeps it in the Pinned section at the top; **Unpin** returns it to

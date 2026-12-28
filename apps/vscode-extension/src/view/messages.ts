@@ -49,6 +49,9 @@ type SessionRow = {
   placeholder?: boolean;
   /** Completed because the user marked it (so it can be reopened). */
   manuallyCompleted: boolean;
+  /** What Done also ends: a running background job, or this window's
+   * terminal the chat runs in. */
+  doneStops?: "job" | "terminal";
   open: OpenAction;
   openReason?: string;
   bucket: Bucket;

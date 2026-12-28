@@ -47,6 +47,9 @@ type AgentSession = {
   context?: ContextUse;
   /** The permission mode it ran in as of its last prompt. */
   permissionMode?: PermissionMode;
+  /** The plan file plan mode last wrote to, as its transcript names it (a
+   * path, never its content; unchecked). */
+  planFile?: string;
 };
 
 /** One question of a pending `AskUserQuestion`, capped for the row. */
@@ -164,6 +167,11 @@ type AgentAdapter = {
     resume: (session: AgentSession, mode?: PermissionMode) => Resumed;
     /** Starts a new chat in a terminal in `folder`, in `mode` if given. */
     newChat: (folder: string, mode?: PermissionMode) => void;
+    /** Whether it runs in a terminal of this window, which `close` ends. */
+    canClose: (session: AgentSession) => boolean;
+    /** Closes the terminal it runs in, ending the chat; its conversation
+     * is kept. False when no terminal of this window runs it. */
+    close: (session: AgentSession) => boolean;
   };
   /** Optional: run a chat's plan as a background session, and attach to one. */
   background?: {

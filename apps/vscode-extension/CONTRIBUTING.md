@@ -77,7 +77,10 @@ expect:
 
 **Organising**
 
-13. **Done**, then send a new prompt: the row reopens.
+13. **Done** on a chat in the chat panel, then send a new prompt: the row
+    reopens. **Done** on an idle chat in a terminal tab of this window (its
+    tooltip reads "Done: closes its terminal"): the tab closes with no
+    dialog; on one that is working, a dialog asks first.
 14. **Snooze…** → 1 hour moves it to Snoozed; **Wake** brings it back.
 15. **Pin** moves it to Pinned; **Unpin** returns it.
 16. Drag a row, and press **Alt+↑** / **Alt+↓** on a focused one: it moves, and
@@ -89,14 +92,17 @@ expect:
 **Background jobs**
 
 18. With a `/ship-feature` command, **▶ Run in background** on a chat whose plan is written, then confirm: a
-    `Ship: <title>` row takes its place.
+    `Ship: <title>` row takes its place. A chat that never used plan mode
+    has no ▶.
     Set `background.permissionMode` to `bypassPermissions` in user settings:
     the confirmation warns about it and its button reads **Run with Bypass
     Permissions**; the same value in workspace settings changes nothing.
 19. Click that row: it attaches in a terminal tab in the chats' editor
     group, not the bottom panel; click again: the same terminal comes to
     the front.
-20. **Stop job**, then confirm: the job stops and moves to Done. Then
+20. **Done** on a working job ("Done: stops the job"), then confirm: it
+    stops and moves to Done, like **Stop job**. **Stop job**, then confirm:
+    the job stops and moves to Done. Then
     **Send message** on it, type a short message and press Enter: the row
     shows "Sending…", leaves Done and runs again under the same id, and
     attaching shows the message and its reply. On a working job, the box

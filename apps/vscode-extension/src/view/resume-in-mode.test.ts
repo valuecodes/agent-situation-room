@@ -25,6 +25,8 @@ const adapter = (canResume: boolean): AgentAdapter => ({
       canResume ? { ok: true } : { ok: false, reason: "Unknown folder." },
     resume: () => "started",
     newChat: () => undefined,
+    canClose: () => false,
+    close: () => false,
   },
 });
 
