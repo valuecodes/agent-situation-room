@@ -67,7 +67,10 @@ expect:
     mode dropdown: it resumes in a terminal tab in accept-edits mode at once,
     with no dialog. A running chat or a background job shows its mode as
     plain text, with no dropdown. Clicking the dropdown does not open the
-    chat, and the rows do not redraw while it is open.
+    chat, and the rows do not redraw while it is open. Resume a second chat
+    in a terminal: it opens as a tab in the same editor group, next to the
+    first (and next to Claude Code's chat tab when one is open), not in a
+    new column.
 12. Pick **⚠ Bypass permissions mode** in a stopped chat's dropdown (red): it
     resumes in bypass mode with no confirmation. Picking **Bypass
     permissions** from **+** still asks to confirm.
@@ -90,8 +93,9 @@ expect:
     Set `background.permissionMode` to `bypassPermissions` in user settings:
     the confirmation warns about it and its button reads **Run with Bypass
     Permissions**; the same value in workspace settings changes nothing.
-19. Click that row: it attaches in a terminal; click again: the same terminal
-    comes to the front.
+19. Click that row: it attaches in a terminal tab in the chats' editor
+    group, not the bottom panel; click again: the same terminal comes to
+    the front.
 20. **Stop job**, then confirm: the job stops and moves to Done. Then
     **Send message** on it, type a short message and press Enter: the row
     shows "Sending…", leaves Done and runs again under the same id, and

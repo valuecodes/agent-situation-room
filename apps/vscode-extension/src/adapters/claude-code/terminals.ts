@@ -7,6 +7,7 @@ import {
   resumeArgs,
   startsWithArgs,
 } from "~/adapters/claude-code/agents-cli";
+import { chatGroupColumn } from "~/adapters/claude-code/chat-group";
 import type { PermissionMode } from "~/core/permission-modes";
 import type { AgentSession, BackgroundCheck, Resumed } from "~/core/types";
 // User-level only: a cloned repository cannot choose the executable.
@@ -15,17 +16,24 @@ import { readClaudePath } from "~/settings";
 type Subscriptions = { dispose: () => unknown }[];
 
 /**
- * Each chat opens as an editor tab in a new column at the right, so open
- * chats show side by side. An empty column (such as the only one in a window
- * with nothing open) is used first. VS Code has at most nine columns.
+ * Each chat opens as an editor tab in the group that already holds a chat
+ * (Claude Code's chat tab or another chat terminal), so chats stack as tabs
+ * in one place instead of splitting the editor into columns. With no chat
+ * open yet, it opens as a tab in the active group.
  */
 const chatLocation = (): vscode.TerminalEditorLocationOptions => {
-  const groups = vscode.window.tabGroups.all;
-  const empty = groups.find((group) => group.tabs.length === 0);
-  return {
-    viewColumn:
-      empty?.viewColumn ?? Math.min(groups.length + 1, vscode.ViewColumn.Nine),
-  };
+  const groups = vscode.window.tabGroups.all.map((group) => ({
+    viewColumn: group.viewColumn,
+    isActive: group.isActive,
+    tabs: group.tabs.map((tab) => ({
+      viewType:
+        tab.input instanceof vscode.TabInputWebview
+          ? tab.input.viewType
+          : undefined,
+      terminal: tab.input instanceof vscode.TabInputTerminal,
+    })),
+  }));
+  return { viewColumn: chatGroupColumn(groups) ?? vscode.ViewColumn.Active };
 };
 
 /** An open terminal this extension started with these arguments first
@@ -145,4 +153,4 @@ const createTerminalActions = (subscriptions: Subscriptions) => {
   return { canResume, resume, newChat };
 };
 
-export { createTerminalActions, findTerminal };
+export { chatLocation, createTerminalActions, findTerminal };

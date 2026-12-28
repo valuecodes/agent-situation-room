@@ -22,6 +22,7 @@ import {
 } from "~/adapters/claude-code/plan-file";
 import { isLiveEntry } from "~/adapters/claude-code/status";
 import {
+  chatLocation,
   createTerminalActions,
   findTerminal,
 } from "~/adapters/claude-code/terminals";
@@ -137,8 +138,9 @@ const openFolder = async (session: AgentSession) => {
 };
 
 /**
- * `claude attach` in a terminal, reusing the one already attached to this
- * job while it is open; also reopens a stopped background session.
+ * `claude attach` in a terminal tab where chats open, reusing the one
+ * already attached to this job while it is open; also reopens a stopped
+ * background session.
  */
 const attach = (session: AgentSession) => {
   const shellArgs = attachArgs(session.sessionId);
@@ -150,6 +152,7 @@ const attach = (session: AgentSession) => {
       // The CLI itself, not a shell: nothing is quoted or interpreted.
       shellPath: readClaudePath(),
       shellArgs,
+      location: chatLocation(),
     });
   terminal.show();
 };
