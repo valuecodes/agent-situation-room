@@ -15,6 +15,9 @@ import { readClaudePath } from "~/settings";
 
 type Subscriptions = { dispose: () => unknown }[];
 
+/** How long Done waits for a closed chat's terminal to go. */
+const CLOSE_WAIT_MS = 5000;
+
 /**
  * Each chat opens as an editor tab in the group that already holds a chat
  * (Claude Code's chat tab or another chat terminal), so chats stack as tabs
@@ -152,20 +155,42 @@ const createTerminalActions = (subscriptions: Subscriptions) => {
 
   /** The terminal of this window a running chat runs in, if any. A chat in
    * another terminal, window or the chat panel is not this window's to end. */
-  const ownTerminal = (session: AgentSession) =>
-    session.live && session.background !== true
+  const ownTerminal = (session: AgentSession) => {
+    if (!session.live || session.background === true) {
+      return undefined;
+    }
+    // By its reported process only, when there is one: a `--resume`
+    // terminal here may run an older copy while the copy listed runs
+    // elsewhere, and closing it would leave the listed one running.
+    return session.pid === undefined
       ? terminalFor(session)
-      : undefined;
+      : terminalByPid(session.pid);
+  };
 
   /** Closes the terminal it runs in, which ends the chat (its conversation
-   * is kept). False when no terminal of this window runs it. */
-  const close = (session: AgentSession): boolean => {
+   * is kept), and resolves true once it closed or `CLOSE_WAIT_MS` passed: a
+   * chat marked done while it still exits could log its interrupted turn
+   * as new work and reopen, so callers wait. False when no terminal of this
+   * window runs it. */
+  const close = (session: AgentSession): Promise<boolean> => {
     const terminal = ownTerminal(session);
     if (terminal === undefined) {
-      return false;
+      return Promise.resolve(false);
     }
-    terminal.dispose();
-    return true;
+    return new Promise((resolve) => {
+      const closed = () => {
+        clearTimeout(timer);
+        listener.dispose();
+        resolve(true);
+      };
+      const listener = vscode.window.onDidCloseTerminal((gone) => {
+        if (gone === terminal) {
+          closed();
+        }
+      });
+      const timer = setTimeout(closed, CLOSE_WAIT_MS);
+      terminal.dispose();
+    });
   };
 
   return {

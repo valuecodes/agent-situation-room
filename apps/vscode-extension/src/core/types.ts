@@ -170,8 +170,9 @@ type AgentAdapter = {
     /** Whether it runs in a terminal of this window, which `close` ends. */
     canClose: (session: AgentSession) => boolean;
     /** Closes the terminal it runs in, ending the chat; its conversation
-     * is kept. False when no terminal of this window runs it. */
-    close: (session: AgentSession) => boolean;
+     * is kept. Resolves once it closed; false when no terminal of this
+     * window runs it. */
+    close: (session: AgentSession) => Promise<boolean>;
   };
   /** Optional: run a chat's plan as a background session, and attach to one. */
   background?: {

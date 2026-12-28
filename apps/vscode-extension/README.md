@@ -180,7 +180,8 @@ conversation:
   that made a plan in plan mode, with `history.enabled` on (it finds the plan
   file there), when you have a
   [`/ship-feature` command](#the-ship-feature-command).
-- **Stop job** stops a background job that is still working or blocked, after
+- **Stop job** stops a background job that is still working or blocked (or
+  running a turn after it was woken again), after
   you confirm, and moves it to Done. Its conversation is kept: attach to
   resume it.
 - **Send message** opens a message box in the row: type, then press Enter or
@@ -205,7 +206,7 @@ conversation:
 - **Done** moves it to the Done section; **Reopen** brings it back. A done
   conversation reopens by itself when it is running and shows new activity
   after you marked it. Done also ends what this window can end cleanly: a
-  background job that is still working or blocked is stopped (`claude stop`),
+  background job that **Stop job** would stop is stopped (`claude stop`),
   and a chat running in a terminal tab of this window has its terminal
   closed. Their conversations are kept: attach or resume to continue. A chat
   running anywhere else (another terminal or window, or the chat panel) is

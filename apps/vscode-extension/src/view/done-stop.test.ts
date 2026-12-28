@@ -27,7 +27,7 @@ const adapter = (
     resume: () => "started",
     newChat: () => undefined,
     canClose: () => options.owns === true,
-    close: () => options.owns === true,
+    close: () => Promise.resolve(options.owns === true),
   },
   ...(options.background === false
     ? {}
